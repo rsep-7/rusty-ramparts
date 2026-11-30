@@ -5,6 +5,7 @@
 mod game;
 mod keybindings;
 mod render;
+mod session;
 
 use keybindings::process_input;
 use macroquad::prelude::*;
@@ -12,17 +13,18 @@ use macroquad::prelude::*;
 use crate::game::Game;
 use crate::render::draw;
 
-/// Duration of one game logic tick.
+/// Duration of one simulation tick, in seconds.
 const TICK_DURATION: f32 = 1.0 / 60.0;
-/// Upper limit for the time added each frame. Prevents spiral of death after frame spikes.
+/// Maximum frame duration added to the simulation accumulator, in seconds.
 const MAX_FRAME_TIME: f32 = 0.2;
 
+/// Defines the initial window configuration.
 fn window_conf() -> Conf {
     Conf {
         window_title: String::from("Rusty Ramparts"),
         window_width: 1280,
         window_height: 720,
-        high_dpi: false,
+        high_dpi: true,
         fullscreen: false,
         window_resizable: false,
         icon: None,
@@ -30,6 +32,8 @@ fn window_conf() -> Conf {
     }
 }
 
+/// Runs the application loop using fixed-step simulation and frame-based
+/// rendering.
 #[macroquad::main(window_conf)]
 async fn main() {
     let mut game = Game::new();

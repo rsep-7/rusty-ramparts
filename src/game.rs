@@ -1,141 +1,192 @@
-//! Core game logic and application state management.
+//! Application state and lifecycle management.
 //!
-//! Owns the game state, defines valid state transitions,
-//! processes actions, and manages the game lifecycle.
-//! Independent of input handling and rendering.
+//! Coordinates session ownership and routes actions and simulation updates
+//! independently of input devices and rendering.
 
-/// Owns the game state and manages its lifecycle
+use crate::session::{GameSession, SessionActionResult};
+
+/// Owns the application state and coordinates the session lifecycle.
 pub struct Game {
-    state: GameState,
-    running: bool,
+    state: AppState,
 }
 
-/// Represents the current state of the game
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GameState {
+/// Application state and associated session ownership.
+pub enum AppState {
+    /// No active game session.
     MainMenu,
-    Playing,
-    Paused,
-    GameOver,
+    /// Owns an existing game session.
+    InGame(GameSession),
+    /// Terminal state in which no further actions are accepted.
+    Exiting,
 }
 
-/// Actions that can be triggered by player input.
+/// Semantic actions whose validity depends on the current state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
+    /// Requests a return to the main menu.
     ExitToMenu,
+    /// Signals the end of gameplay.
     GameOver,
+    /// Requests suspension of gameplay.
     Pause,
+    /// Requests application shutdown.
     QuitGame,
+    /// Requests continuation of suspended gameplay.
     Resume,
+    /// Requests a new game session.
     StartGame,
 }
 
-/// Represents the effect of a valid action
-enum ActionEffect {
-    Transition(GameState),
-    Quit,
-}
-
 impl Game {
-    /// Creates a new game in the main menu
+    /// Creates an application in the main menu, without a session.
     pub fn new() -> Self {
         Game {
-            state: GameState::MainMenu,
-            running: true,
+            state: AppState::MainMenu,
         }
     }
 
-    /// Returns whether the application is still running
+    /// Returns whether the application should continue running.
     pub fn is_running(&self) -> bool {
-        self.running
+        !matches!(self.state, AppState::Exiting)
     }
 
-    /// Returns the current game state
-    pub fn state(&self) -> GameState {
-        self.state
+    /// Returns the current application state.
+    pub fn state(&self) -> &AppState {
+        &self.state
     }
 
-    /// Resolves an action without modifying the game state
-    fn resolve_action(&self, action: Action) -> Option<ActionEffect> {
-        match (self.state, action) {
-            (GameState::MainMenu, Action::StartGame) => {
-                Some(ActionEffect::Transition(GameState::Playing))
-            }
-            (GameState::Playing, Action::Pause) => {
-                Some(ActionEffect::Transition(GameState::Paused))
-            }
-            (GameState::Paused, Action::Resume) => {
-                Some(ActionEffect::Transition(GameState::Playing))
-            }
-            (GameState::Paused, Action::ExitToMenu) | (GameState::GameOver, Action::ExitToMenu) => {
-                Some(ActionEffect::Transition(GameState::MainMenu))
-            }
-            (GameState::Playing, Action::GameOver) => {
-                Some(ActionEffect::Transition(GameState::GameOver))
-            }
-            (GameState::MainMenu, Action::QuitGame) => Some(ActionEffect::Quit),
-            _ => None,
-        }
-    }
-
-    /// Attempts to apply an action in the current game state.
+    /// Processes an action according to the current application state.
     ///
-    /// Returns `true` if the action was handled successfully,
-    /// or `false` if it is not valid in the current state.
+    /// Coordinates application transitions and delegates session-specific
+    /// behavior to the active session.
+    ///
+    /// Returns `true` if handled, or `false` without changing state if the
+    /// action is not accepted.
     pub fn handle_action(&mut self, action: Action) -> bool {
-        match self.resolve_action(action) {
-            Some(ActionEffect::Transition(state)) => {
-                self.state = state;
-                true
-            }
-            Some(ActionEffect::Quit) => {
-                self.running = false;
-                true
-            }
-            None => false,
+        match &mut self.state {
+            AppState::MainMenu => match action {
+                Action::StartGame => {
+                    self.state = AppState::InGame(GameSession::new());
+                    true
+                }
+                Action::QuitGame => {
+                    self.state = AppState::Exiting;
+                    true
+                }
+                _ => false,
+            },
+            AppState::InGame(session) => match session.handle_action(action) {
+                SessionActionResult::Handled => true,
+                SessionActionResult::Ignored => false,
+                SessionActionResult::ExitToMenu => {
+                    self.state = AppState::MainMenu;
+                    true
+                }
+            },
+            AppState::Exiting => false,
         }
     }
 
-    /// Advances the game logic by one tick.
-    pub fn update(&mut self, _tick_duration: f32) {}
+    /// Processes a simulation tick of the given duration in seconds.
+    ///
+    /// Does nothing without an active session. The session controls whether
+    /// gameplay advances.
+    pub fn update(&mut self, tick_duration: f32) {
+        if let AppState::InGame(session) = &mut self.state {
+            session.update(tick_duration);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::session::SessionState;
 
-    #[test]
-    fn game_lifecycle() {
-        let mut game = Game::new();
-
-        assert_eq!(game.state(), GameState::MainMenu);
-        assert!(game.is_running());
-
-        assert!(game.handle_action(Action::StartGame));
-        assert_eq!(game.state(), GameState::Playing);
-
-        assert!(game.handle_action(Action::Pause));
-        assert_eq!(game.state(), GameState::Paused);
-
-        assert!(game.handle_action(Action::Resume));
-        assert_eq!(game.state(), GameState::Playing);
-
-        assert!(game.handle_action(Action::GameOver));
-        assert_eq!(game.state(), GameState::GameOver);
-
-        assert!(game.handle_action(Action::ExitToMenu));
-        assert_eq!(game.state(), GameState::MainMenu);
-
-        assert!(game.handle_action(Action::QuitGame));
-        assert!(!game.is_running());
+    fn assert_session_state(game: &Game, expected: SessionState) {
+        match game.state() {
+            AppState::InGame(session) => {
+                assert_eq!(session.state(), &expected);
+            }
+            _ => panic!("Expected an active game session"),
+        }
     }
 
     #[test]
-    fn invalid_action_preserves_state() {
+    fn new_game_starts_in_main_menu() {
+        let game = Game::new();
+
+        assert!(matches!(game.state(), AppState::MainMenu));
+        assert!(game.is_running());
+    }
+
+    #[test]
+    fn game_session_lifecycle() {
+        let mut game = Game::new();
+
+        assert!(game.handle_action(Action::StartGame));
+        assert_session_state(&game, SessionState::Playing);
+
+        assert!(game.handle_action(Action::Pause));
+        assert_session_state(&game, SessionState::Paused);
+
+        assert!(game.handle_action(Action::Resume));
+        assert_session_state(&game, SessionState::Playing);
+
+        assert!(game.handle_action(Action::GameOver));
+        assert_session_state(&game, SessionState::GameOver);
+
+        assert!(game.handle_action(Action::ExitToMenu));
+        assert!(matches!(game.state(), AppState::MainMenu));
+    }
+
+    #[test]
+    fn starting_again_creates_fresh_session() {
+        let mut game = Game::new();
+
+        assert!(game.handle_action(Action::StartGame));
+        assert!(game.handle_action(Action::Pause));
+        assert!(game.handle_action(Action::ExitToMenu));
+
+        assert!(matches!(game.state(), AppState::MainMenu));
+
+        assert!(game.handle_action(Action::StartGame));
+        assert_session_state(&game, SessionState::Playing);
+    }
+
+    #[test]
+    fn invalid_actions_preserve_state() {
         let mut game = Game::new();
 
         assert!(!game.handle_action(Action::Pause));
-        assert_eq!(game.state(), GameState::MainMenu);
-        assert!(game.is_running());
+        assert!(matches!(game.state(), AppState::MainMenu));
+
+        assert!(game.handle_action(Action::StartGame));
+
+        assert!(!game.handle_action(Action::StartGame));
+        assert!(!game.handle_action(Action::ExitToMenu));
+        assert_session_state(&game, SessionState::Playing);
+    }
+
+    #[test]
+    fn exiting_is_terminal() {
+        let mut game = Game::new();
+
+        assert!(game.handle_action(Action::QuitGame));
+        assert!(!game.is_running());
+
+        let actions = [
+            Action::StartGame,
+            Action::Pause,
+            Action::Resume,
+            Action::GameOver,
+            Action::ExitToMenu,
+            Action::QuitGame,
+        ];
+
+        for action in actions {
+            assert!(!game.handle_action(action));
+            assert!(matches!(game.state(), AppState::Exiting));
+        }
     }
 }

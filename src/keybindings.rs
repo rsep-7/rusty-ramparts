@@ -7,9 +7,9 @@
 use crate::game::Action;
 use macroquad::prelude::*;
 
-/// Returns the key bound to the given action.
+/// Returns the key associated with the given action.
 ///
-/// If you change a key here, update the hints in `draw`.
+/// Displayed input hints must remain consistent with these bindings.
 pub fn action_to_key(action: Action) -> KeyCode {
     match action {
         Action::ExitToMenu => KeyCode::Escape,
@@ -21,12 +21,16 @@ pub fn action_to_key(action: Action) -> KeyCode {
     }
 }
 
-/// Returns true if the action's key was pressed this frame.
+/// Returns whether the key associated with the action was pressed this
+/// frame.
 pub fn is_action_pressed(action: Action) -> bool {
     is_key_pressed(action_to_key(action))
 }
 
-/// Returns an iterator over triggered action candidates
+/// Returns triggered action candidates in priority order.
+///
+/// Multiple actions may share a binding. The caller determines which
+/// candidates are valid in the current state.
 pub fn process_input() -> impl Iterator<Item = Action> {
     [
         Action::QuitGame,
