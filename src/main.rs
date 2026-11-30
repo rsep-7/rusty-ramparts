@@ -2,12 +2,13 @@
 //!
 //! A tower defense game written in Rust using Macroquad.
 
+mod action;
 mod app;
-mod keybindings;
+mod input;
 mod render;
 mod session;
 
-use keybindings::process_input;
+use crate::input::{Keybindings, process_input};
 use macroquad::prelude::*;
 
 use crate::app::App;
@@ -38,16 +39,14 @@ fn window_conf() -> Conf {
 async fn main() {
     let mut app = App::new();
     let mut accumulator: f32 = 0.0;
+    let keybindings = Keybindings::default();
 
     // Handle input, run app logic in fixed ticks and draw.
     // Logic runs at a fixed tick rate, independent of the display refresh rate.
     while app.is_running() {
         // 1. Input
-        for action in process_input() {
-            if app.handle_action(action) {
-                break; // Stop after the first valid action
-            }
-        }
+        let actions = process_input(app.state(), &keybindings);
+        app.handle_actions(actions);
 
         if !app.is_running() {
             break;

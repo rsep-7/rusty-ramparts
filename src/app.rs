@@ -3,14 +3,16 @@
 //! Coordinates session ownership and routes actions and simulation updates
 //! independently of input devices and rendering.
 
+use crate::action::{Action, ActionResult};
 use crate::session::{GameSession, SessionActionResult};
+use std::collections::HashSet;
 
 /// Owns the application state and coordinates the session lifecycle.
 pub struct App {
     state: AppState,
 }
 
-/// Application state and associated session ownership.
+/// Application state.
 pub enum AppState {
     /// No active game session.
     MainMenu,
@@ -18,23 +20,6 @@ pub enum AppState {
     InGame(GameSession),
     /// Terminal state in which no further actions are accepted.
     Exiting,
-}
-
-/// Semantic actions whose validity depends on the current state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Action {
-    /// Requests a return to the main menu.
-    ExitToMenu,
-    /// Signals the end of gameplay.
-    GameOver,
-    /// Requests suspension of gameplay.
-    Pause,
-    /// Requests application shutdown.
-    QuitGame,
-    /// Requests continuation of suspended gameplay.
-    Resume,
-    /// Requests a new game session.
-    StartGame,
 }
 
 impl App {
@@ -60,30 +45,43 @@ impl App {
     /// Coordinates application transitions and delegates session-specific
     /// behavior to the active session.
     ///
-    /// Returns `true` if handled, or `false` without changing state if the
-    /// action is not accepted.
-    pub fn handle_action(&mut self, action: Action) -> bool {
+    /// Returns the outcome of the action, including any lifecycle transition.
+    pub fn handle_action(&mut self, action: Action) -> ActionResult {
         match &mut self.state {
             AppState::MainMenu => match action {
                 Action::StartGame => {
                     self.state = AppState::InGame(GameSession::new());
-                    true
+                    ActionResult::Transitioned
                 }
                 Action::QuitGame => {
                     self.state = AppState::Exiting;
-                    true
+                    ActionResult::Transitioned
                 }
-                _ => false,
+                _ => ActionResult::Ignored,
             },
             AppState::InGame(session) => match session.handle_action(action) {
-                SessionActionResult::Handled => true,
-                SessionActionResult::Ignored => false,
+                SessionActionResult::Handled => ActionResult::Handled,
+                SessionActionResult::Ignored => ActionResult::Ignored,
+                SessionActionResult::Transitioned => ActionResult::Transitioned,
                 SessionActionResult::ExitToMenu => {
                     self.state = AppState::MainMenu;
-                    true
+                    ActionResult::Transitioned
                 }
             },
-            AppState::Exiting => false,
+            AppState::Exiting => ActionResult::Ignored,
+        }
+    }
+
+    /// Processes a frame's actions in priority order, without duplicates.
+    /// Stops after the first transition to avoid applying actions from the old context.
+    pub fn handle_actions(&mut self, mut actions: Vec<Action>) {
+        let mut seen = HashSet::new();
+        actions.retain(|action| seen.insert(*action));
+        actions.sort_by_key(Action::priority);
+        for action in actions {
+            if let ActionResult::Transitioned = self.handle_action(action) {
+                break;
+            }
         }
     }
 
@@ -124,19 +122,31 @@ mod tests {
     fn game_session_lifecycle() {
         let mut app = App::new();
 
-        assert!(app.handle_action(Action::StartGame));
+        assert_eq!(
+            app.handle_action(Action::StartGame),
+            ActionResult::Transitioned
+        );
         assert_session_state(&app, SessionState::Playing);
 
-        assert!(app.handle_action(Action::Pause));
+        assert_eq!(app.handle_action(Action::Pause), ActionResult::Transitioned);
         assert_session_state(&app, SessionState::Paused);
 
-        assert!(app.handle_action(Action::Resume));
+        assert_eq!(
+            app.handle_action(Action::Resume),
+            ActionResult::Transitioned
+        );
         assert_session_state(&app, SessionState::Playing);
 
-        assert!(app.handle_action(Action::GameOver));
+        assert_eq!(
+            app.handle_action(Action::GameOver),
+            ActionResult::Transitioned
+        );
         assert_session_state(&app, SessionState::GameOver);
 
-        assert!(app.handle_action(Action::ExitToMenu));
+        assert_eq!(
+            app.handle_action(Action::ExitToMenu),
+            ActionResult::Transitioned
+        );
         assert!(matches!(app.state(), AppState::MainMenu));
     }
 
@@ -144,13 +154,22 @@ mod tests {
     fn starting_again_creates_fresh_session() {
         let mut app = App::new();
 
-        assert!(app.handle_action(Action::StartGame));
-        assert!(app.handle_action(Action::Pause));
-        assert!(app.handle_action(Action::ExitToMenu));
+        assert_eq!(
+            app.handle_action(Action::StartGame),
+            ActionResult::Transitioned
+        );
+        assert_eq!(app.handle_action(Action::Pause), ActionResult::Transitioned);
+        assert_eq!(
+            app.handle_action(Action::ExitToMenu),
+            ActionResult::Transitioned
+        );
 
         assert!(matches!(app.state(), AppState::MainMenu));
 
-        assert!(app.handle_action(Action::StartGame));
+        assert_eq!(
+            app.handle_action(Action::StartGame),
+            ActionResult::Transitioned
+        );
         assert_session_state(&app, SessionState::Playing);
     }
 
@@ -158,13 +177,16 @@ mod tests {
     fn invalid_actions_preserve_state() {
         let mut app = App::new();
 
-        assert!(!app.handle_action(Action::Pause));
+        assert_eq!(app.handle_action(Action::Pause), ActionResult::Ignored);
         assert!(matches!(app.state(), AppState::MainMenu));
 
-        assert!(app.handle_action(Action::StartGame));
+        assert_eq!(
+            app.handle_action(Action::StartGame),
+            ActionResult::Transitioned
+        );
 
-        assert!(!app.handle_action(Action::StartGame));
-        assert!(!app.handle_action(Action::ExitToMenu));
+        assert_eq!(app.handle_action(Action::StartGame), ActionResult::Ignored);
+        assert_eq!(app.handle_action(Action::ExitToMenu), ActionResult::Ignored);
         assert_session_state(&app, SessionState::Playing);
     }
 
@@ -172,7 +194,10 @@ mod tests {
     fn exiting_is_terminal() {
         let mut app = App::new();
 
-        assert!(app.handle_action(Action::QuitGame));
+        assert_eq!(
+            app.handle_action(Action::QuitGame),
+            ActionResult::Transitioned
+        );
         assert!(!app.is_running());
 
         let actions = [
@@ -185,8 +210,62 @@ mod tests {
         ];
 
         for action in actions {
-            assert!(!app.handle_action(action));
+            assert_eq!(app.handle_action(action), ActionResult::Ignored);
             assert!(matches!(app.state(), AppState::Exiting));
         }
+    }
+
+    #[test]
+    fn conflicting_actions_follow_priority_independent_of_batch_order() {
+        use Action as A;
+
+        for reverse in [false, true] {
+            let ordered = |mut actions: Vec<Action>| {
+                if reverse {
+                    actions.reverse();
+                }
+                actions
+            };
+
+            let mut app = App::new();
+            app.handle_actions(ordered(vec![A::StartGame, A::QuitGame]));
+            assert!(matches!(app.state(), AppState::Exiting));
+
+            let mut app = App::new();
+            app.handle_action(A::StartGame);
+            app.handle_actions(ordered(vec![A::GameOver, A::Pause]));
+            assert_session_state(&app, SessionState::Paused);
+
+            app.handle_actions(ordered(vec![A::ExitToMenu, A::Resume]));
+            assert_session_state(&app, SessionState::Playing);
+        }
+    }
+
+    #[test]
+    fn batch_stops_after_context_transition() {
+        use Action as A;
+
+        let mut app = App::new();
+        // Pause would become valid after StartGame, but belongs to the old batch.
+        app.handle_actions(vec![A::Pause, A::StartGame]);
+        assert_session_state(&app, SessionState::Playing);
+
+        // Resume would become valid after Pause.
+        app.handle_actions(vec![A::Resume, A::Pause]);
+        assert_session_state(&app, SessionState::Paused);
+
+        // GameOver would become valid after Resume.
+        app.handle_actions(vec![A::GameOver, A::Resume]);
+        assert_session_state(&app, SessionState::Playing);
+    }
+
+    #[test]
+    fn ignored_actions_do_not_stop_batch() {
+        use Action as A;
+
+        let mut app = App::new();
+        app.handle_action(A::StartGame);
+        app.handle_actions(vec![A::GameOver, A::StartGame, A::QuitGame]);
+        assert_session_state(&app, SessionState::GameOver);
     }
 }
