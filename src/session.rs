@@ -1,11 +1,7 @@
-//! Session lifecycle and gameplay simulation.
-//!
-//! Encapsulates session-scoped state and behavior independently of the
-//! application lifecycle.
+//! Session lifecycle and gameplay simulation, independent of the application lifecycle.
 
-use crate::app::Action;
+use crate::action::Action;
 
-/// Lifecycle state of a game session.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SessionState {
     /// Gameplay simulation may advance.
@@ -21,13 +17,15 @@ pub enum SessionState {
 pub enum SessionActionResult {
     /// The action was not accepted and the session is unchanged.
     Ignored,
-    /// The action was handled entirely within the session.
+    /// The action succeeded without a context-changing transition.
+    #[expect(dead_code)]
     Handled,
+    /// The session changed state, invalidating the current input context.
+    Transitioned,
     /// Requests a return to the main menu; the session remains unchanged.
     ExitToMenu,
 }
 
-/// Owns the state and behavior of a single game session.
 pub struct GameSession {
     state: SessionState,
 }
@@ -40,29 +38,24 @@ impl GameSession {
         }
     }
 
-    /// Returns the current session state.
     pub fn state(&self) -> &SessionState {
         &self.state
     }
 
-    /// Processes an action according to the current session state.
-    ///
-    /// Reports whether the action was handled locally, ignored, or requires
-    /// an application-level transition. Application transitions are left to
-    /// the caller.
+    /// Handles session actions, leaving application transitions to the caller.
     pub fn handle_action(&mut self, action: Action) -> SessionActionResult {
         match (&self.state, action) {
             (SessionState::Playing, Action::Pause) => {
                 self.state = SessionState::Paused;
-                SessionActionResult::Handled
+                SessionActionResult::Transitioned
             }
             (SessionState::Playing, Action::GameOver) => {
                 self.state = SessionState::GameOver;
-                SessionActionResult::Handled
+                SessionActionResult::Transitioned
             }
             (SessionState::Paused, Action::Resume) => {
                 self.state = SessionState::Playing;
-                SessionActionResult::Handled
+                SessionActionResult::Transitioned
             }
             (SessionState::Paused, Action::ExitToMenu)
             | (SessionState::GameOver, Action::ExitToMenu) => SessionActionResult::ExitToMenu,
@@ -70,10 +63,7 @@ impl GameSession {
         }
     }
 
-    /// Advances gameplay by the given simulation tick duration in seconds.
-    ///
-    /// Gameplay advances only while playing; paused and finished sessions
-    /// retain their state.
+    /// Advances gameplay only while playing (tick duration in seconds).
     pub fn update(&mut self, _tick_duration: f32) {
         if matches!(self.state, SessionState::Playing) {
             // Gameplay systems will be updated here.
@@ -102,15 +92,15 @@ mod tests {
         let cases = [
             // Playing
             (S::Playing, A::StartGame, S::Playing, R::Ignored),
-            (S::Playing, A::Pause, S::Paused, R::Handled),
+            (S::Playing, A::Pause, S::Paused, R::Transitioned),
             (S::Playing, A::Resume, S::Playing, R::Ignored),
-            (S::Playing, A::GameOver, S::GameOver, R::Handled),
+            (S::Playing, A::GameOver, S::GameOver, R::Transitioned),
             (S::Playing, A::ExitToMenu, S::Playing, R::Ignored),
             (S::Playing, A::QuitGame, S::Playing, R::Ignored),
             // Paused
             (S::Paused, A::StartGame, S::Paused, R::Ignored),
             (S::Paused, A::Pause, S::Paused, R::Ignored),
-            (S::Paused, A::Resume, S::Playing, R::Handled),
+            (S::Paused, A::Resume, S::Playing, R::Transitioned),
             (S::Paused, A::GameOver, S::Paused, R::Ignored),
             (S::Paused, A::ExitToMenu, S::Paused, R::ExitToMenu),
             (S::Paused, A::QuitGame, S::Paused, R::Ignored),
