@@ -2,7 +2,7 @@
 //!
 //! A tower defense game written in Rust using Macroquad.
 
-mod game;
+mod app;
 mod keybindings;
 mod render;
 mod session;
@@ -10,7 +10,7 @@ mod session;
 use keybindings::process_input;
 use macroquad::prelude::*;
 
-use crate::game::Game;
+use crate::app::App;
 use crate::render::draw;
 
 /// Duration of one simulation tick, in seconds.
@@ -36,32 +36,32 @@ fn window_conf() -> Conf {
 /// rendering.
 #[macroquad::main(window_conf)]
 async fn main() {
-    let mut game = Game::new();
+    let mut app = App::new();
     let mut accumulator: f32 = 0.0;
 
-    // Handle input, run game logic in fixed ticks and draw.
+    // Handle input, run app logic in fixed ticks and draw.
     // Logic runs at a fixed tick rate, independent of the display refresh rate.
-    while game.is_running() {
+    while app.is_running() {
         // 1. Input
         for action in process_input() {
-            if game.handle_action(action) {
+            if app.handle_action(action) {
                 break; // Stop after the first valid action
             }
         }
 
-        if !game.is_running() {
+        if !app.is_running() {
             break;
         }
 
         // 2. Update
         accumulator += get_frame_time().min(MAX_FRAME_TIME);
         while accumulator >= TICK_DURATION {
-            game.update(TICK_DURATION);
+            app.update(TICK_DURATION);
             accumulator -= TICK_DURATION;
         }
 
         // 3. Draw
-        draw(game.state());
+        draw(app.state());
 
         next_frame().await
     }

@@ -4,7 +4,7 @@
 //! action candidates without evaluating their validity
 //! in the current game state.
 
-use crate::game::Action;
+use crate::app::Action;
 use macroquad::prelude::*;
 
 /// Returns the key associated with the given action.

@@ -4,7 +4,7 @@
 //! modifying the underlying game logic or state.
 
 use crate::{
-    game::AppState,
+    app::AppState,
     session::{GameSession, SessionState},
 };
 use macroquad::prelude::*;

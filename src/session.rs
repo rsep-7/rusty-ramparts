@@ -3,7 +3,7 @@
 //! Encapsulates session-scoped state and behavior independently of the
 //! application lifecycle.
 
-use crate::game::Action;
+use crate::app::Action;
 
 /// Lifecycle state of a game session.
 #[derive(Debug, PartialEq, Eq)]

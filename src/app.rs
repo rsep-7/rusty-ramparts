@@ -6,7 +6,7 @@
 use crate::session::{GameSession, SessionActionResult};
 
 /// Owns the application state and coordinates the session lifecycle.
-pub struct Game {
+pub struct App {
     state: AppState,
 }
 
@@ -37,10 +37,10 @@ pub enum Action {
     StartGame,
 }
 
-impl Game {
+impl App {
     /// Creates an application in the main menu, without a session.
     pub fn new() -> Self {
-        Game {
+        App {
             state: AppState::MainMenu,
         }
     }
@@ -103,8 +103,8 @@ mod tests {
     use super::*;
     use crate::session::SessionState;
 
-    fn assert_session_state(game: &Game, expected: SessionState) {
-        match game.state() {
+    fn assert_session_state(app: &App, expected: SessionState) {
+        match app.state() {
             AppState::InGame(session) => {
                 assert_eq!(session.state(), &expected);
             }
@@ -113,67 +113,67 @@ mod tests {
     }
 
     #[test]
-    fn new_game_starts_in_main_menu() {
-        let game = Game::new();
+    fn new_app_starts_in_main_menu() {
+        let app = App::new();
 
-        assert!(matches!(game.state(), AppState::MainMenu));
-        assert!(game.is_running());
+        assert!(matches!(app.state(), AppState::MainMenu));
+        assert!(app.is_running());
     }
 
     #[test]
     fn game_session_lifecycle() {
-        let mut game = Game::new();
+        let mut app = App::new();
 
-        assert!(game.handle_action(Action::StartGame));
-        assert_session_state(&game, SessionState::Playing);
+        assert!(app.handle_action(Action::StartGame));
+        assert_session_state(&app, SessionState::Playing);
 
-        assert!(game.handle_action(Action::Pause));
-        assert_session_state(&game, SessionState::Paused);
+        assert!(app.handle_action(Action::Pause));
+        assert_session_state(&app, SessionState::Paused);
 
-        assert!(game.handle_action(Action::Resume));
-        assert_session_state(&game, SessionState::Playing);
+        assert!(app.handle_action(Action::Resume));
+        assert_session_state(&app, SessionState::Playing);
 
-        assert!(game.handle_action(Action::GameOver));
-        assert_session_state(&game, SessionState::GameOver);
+        assert!(app.handle_action(Action::GameOver));
+        assert_session_state(&app, SessionState::GameOver);
 
-        assert!(game.handle_action(Action::ExitToMenu));
-        assert!(matches!(game.state(), AppState::MainMenu));
+        assert!(app.handle_action(Action::ExitToMenu));
+        assert!(matches!(app.state(), AppState::MainMenu));
     }
 
     #[test]
     fn starting_again_creates_fresh_session() {
-        let mut game = Game::new();
+        let mut app = App::new();
 
-        assert!(game.handle_action(Action::StartGame));
-        assert!(game.handle_action(Action::Pause));
-        assert!(game.handle_action(Action::ExitToMenu));
+        assert!(app.handle_action(Action::StartGame));
+        assert!(app.handle_action(Action::Pause));
+        assert!(app.handle_action(Action::ExitToMenu));
 
-        assert!(matches!(game.state(), AppState::MainMenu));
+        assert!(matches!(app.state(), AppState::MainMenu));
 
-        assert!(game.handle_action(Action::StartGame));
-        assert_session_state(&game, SessionState::Playing);
+        assert!(app.handle_action(Action::StartGame));
+        assert_session_state(&app, SessionState::Playing);
     }
 
     #[test]
     fn invalid_actions_preserve_state() {
-        let mut game = Game::new();
+        let mut app = App::new();
 
-        assert!(!game.handle_action(Action::Pause));
-        assert!(matches!(game.state(), AppState::MainMenu));
+        assert!(!app.handle_action(Action::Pause));
+        assert!(matches!(app.state(), AppState::MainMenu));
 
-        assert!(game.handle_action(Action::StartGame));
+        assert!(app.handle_action(Action::StartGame));
 
-        assert!(!game.handle_action(Action::StartGame));
-        assert!(!game.handle_action(Action::ExitToMenu));
-        assert_session_state(&game, SessionState::Playing);
+        assert!(!app.handle_action(Action::StartGame));
+        assert!(!app.handle_action(Action::ExitToMenu));
+        assert_session_state(&app, SessionState::Playing);
     }
 
     #[test]
     fn exiting_is_terminal() {
-        let mut game = Game::new();
+        let mut app = App::new();
 
-        assert!(game.handle_action(Action::QuitGame));
-        assert!(!game.is_running());
+        assert!(app.handle_action(Action::QuitGame));
+        assert!(!app.is_running());
 
         let actions = [
             Action::StartGame,
@@ -185,8 +185,8 @@ mod tests {
         ];
 
         for action in actions {
-            assert!(!game.handle_action(action));
-            assert!(matches!(game.state(), AppState::Exiting));
+            assert!(!app.handle_action(action));
+            assert!(matches!(app.state(), AppState::Exiting));
         }
     }
 }
