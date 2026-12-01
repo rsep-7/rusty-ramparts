@@ -21,7 +21,7 @@ impl InputSnapshot {
     }
 
     pub(super) fn is_pressed(&self, input: PhysicalInput) -> bool {
-        HashSet::contains(&self.pressed, &input)
+        self.pressed.contains(&input)
     }
 }
 

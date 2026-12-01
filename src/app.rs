@@ -59,12 +59,12 @@ impl App {
         }
     }
 
-    /// Processes a frame's actions in priority order, without duplicates.
+    /// Processes a frame's actions in the supplied order, without duplicates.
     /// Stops after the first transition to avoid applying actions from the old context.
     pub fn handle_actions(&mut self, mut actions: Vec<Action>) {
         let mut seen = HashSet::new();
         actions.retain(|action| seen.insert(*action));
-        actions.sort_by_key(Action::priority);
+
         for action in actions {
             if let ActionResult::Transitioned = self.handle_action(action) {
                 break;
@@ -200,29 +200,19 @@ mod tests {
     }
 
     #[test]
-    fn conflicting_actions_follow_priority_independent_of_batch_order() {
+    fn conflicting_actions_follow_batch_order() {
         use Action as A;
 
-        for reverse in [false, true] {
-            let ordered = |mut actions: Vec<Action>| {
-                if reverse {
-                    actions.reverse();
-                }
-                actions
-            };
+        let mut app = App::new();
+        app.handle_actions(vec![A::StartGame, A::QuitGame]);
+        assert_session_state(&app, SessionState::Playing);
 
-            let mut app = App::new();
-            app.handle_actions(ordered(vec![A::StartGame, A::QuitGame]));
-            assert!(matches!(app.state(), AppState::Exiting));
+        app.handle_actions(vec![A::GameOver, A::Pause]);
+        assert_session_state(&app, SessionState::GameOver);
 
-            let mut app = App::new();
-            app.handle_action(A::StartGame);
-            app.handle_actions(ordered(vec![A::GameOver, A::Pause]));
-            assert_session_state(&app, SessionState::Paused);
-
-            app.handle_actions(ordered(vec![A::ExitToMenu, A::Resume]));
-            assert_session_state(&app, SessionState::Playing);
-        }
+        let mut app = App::new();
+        app.handle_actions(vec![A::QuitGame, A::StartGame]);
+        assert!(matches!(app.state(), AppState::Exiting));
     }
 
     #[test]
@@ -231,15 +221,15 @@ mod tests {
 
         let mut app = App::new();
         // Pause would become valid after StartGame, but belongs to the old batch.
-        app.handle_actions(vec![A::Pause, A::StartGame]);
+        app.handle_actions(vec![A::StartGame, A::Pause]);
         assert_session_state(&app, SessionState::Playing);
 
         // Resume would become valid after Pause.
-        app.handle_actions(vec![A::Resume, A::Pause]);
+        app.handle_actions(vec![A::Pause, A::Resume]);
         assert_session_state(&app, SessionState::Paused);
 
         // GameOver would become valid after Resume.
-        app.handle_actions(vec![A::GameOver, A::Resume]);
+        app.handle_actions(vec![A::Resume, A::GameOver]);
         assert_session_state(&app, SessionState::Playing);
     }
 
@@ -249,7 +239,7 @@ mod tests {
 
         let mut app = App::new();
         app.handle_action(A::StartGame);
-        app.handle_actions(vec![A::GameOver, A::StartGame, A::QuitGame]);
+        app.handle_actions(vec![A::StartGame, A::QuitGame, A::GameOver]);
         assert_session_state(&app, SessionState::GameOver);
     }
 }

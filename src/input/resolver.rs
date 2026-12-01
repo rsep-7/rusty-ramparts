@@ -12,8 +12,8 @@ fn is_triggered(binding: &Binding, snapshot: &InputSnapshot) -> bool {
     }
 }
 
-/// Resolves bindings in context priority order, consuming each triggered
-/// physical input at most once.
+/// Resolves bindings in context priority order, sorting actions within each context.
+/// Each triggered physical input is consumed at most once.
 pub(super) fn resolve(
     snapshot: &InputSnapshot,
     contexts: &[Context],
@@ -23,11 +23,13 @@ pub(super) fn resolve(
     let mut consumed = HashSet::new();
 
     for context in contexts {
+        let start = actions.len();
         for binding in keybindings.bindings_for(*context) {
             if is_triggered(binding, snapshot) && consumed.insert(binding.input) {
                 actions.push(binding.action);
             }
         }
+        actions[start..].sort_by_key(Action::priority);
     }
     actions
 }
@@ -123,6 +125,12 @@ mod tests {
                 expected: &[A::Pause, A::GameOver],
             },
             TestCase {
+                name: "action priority within a context",
+                keys: &[K::Escape, K::Key1],
+                contexts: &[C::Paused],
+                expected: &[A::Resume, A::ExitToMenu],
+            },
+            TestCase {
                 name: "higher priority context consumes input",
                 keys: &[K::Escape],
                 contexts: &[C::Paused, C::Playing],
@@ -145,6 +153,12 @@ mod tests {
                 keys: &[K::Escape, K::Key2],
                 contexts: &[C::Paused, C::Playing],
                 expected: &[A::ExitToMenu, A::GameOver],
+            },
+            TestCase {
+                name: "context priority takes precedence over action priority",
+                keys: &[K::Escape, K::Key1, K::Key2],
+                contexts: &[C::Paused, C::Playing],
+                expected: &[A::Resume, A::ExitToMenu, A::GameOver],
             },
         ];
 
