@@ -1,11 +1,7 @@
-//! Session lifecycle and gameplay simulation.
-//!
-//! Encapsulates session-scoped state and behavior independently of the
-//! application lifecycle.
+//! Session lifecycle and gameplay simulation, independent of the application lifecycle.
 
 use crate::action::Action;
 
-/// Lifecycle state of a game session.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SessionState {
     /// Gameplay simulation may advance.
@@ -30,7 +26,6 @@ pub enum SessionActionResult {
     ExitToMenu,
 }
 
-/// Owns the state and behavior of a single game session.
 pub struct GameSession {
     state: SessionState,
 }
@@ -43,15 +38,11 @@ impl GameSession {
         }
     }
 
-    /// Returns the current session state.
     pub fn state(&self) -> &SessionState {
         &self.state
     }
 
-    /// Processes an action according to the current session state.
-    ///
-    /// Reports local handling, a session transition, or a request to return
-    /// to the main menu. Application transitions are left to the caller.
+    /// Handles session actions, leaving application transitions to the caller.
     pub fn handle_action(&mut self, action: Action) -> SessionActionResult {
         match (&self.state, action) {
             (SessionState::Playing, Action::Pause) => {
@@ -72,10 +63,7 @@ impl GameSession {
         }
     }
 
-    /// Advances gameplay by the given simulation tick duration in seconds.
-    ///
-    /// Gameplay advances only while playing; paused and finished sessions
-    /// retain their state.
+    /// Advances gameplay only while playing (tick duration in seconds).
     pub fn update(&mut self, _tick_duration: f32) {
         if matches!(self.state, SessionState::Playing) {
             // Gameplay systems will be updated here.

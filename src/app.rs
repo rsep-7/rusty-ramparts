@@ -1,7 +1,4 @@
-//! Application state and lifecycle management.
-//!
-//! Coordinates session ownership and routes actions and simulation updates
-//! independently of input devices and rendering.
+//! Coordinates session ownership, actions and simulation independently of input and rendering.
 
 use crate::action::{Action, ActionResult};
 use crate::session::{GameSession, SessionActionResult};
@@ -12,11 +9,8 @@ pub struct App {
     state: AppState,
 }
 
-/// Application state.
 pub enum AppState {
-    /// No active game session.
     MainMenu,
-    /// Owns an existing game session.
     InGame(GameSession),
     /// Terminal state in which no further actions are accepted.
     Exiting,
@@ -30,22 +24,15 @@ impl App {
         }
     }
 
-    /// Returns whether the application should continue running.
     pub fn is_running(&self) -> bool {
         !matches!(self.state, AppState::Exiting)
     }
 
-    /// Returns the current application state.
     pub fn state(&self) -> &AppState {
         &self.state
     }
 
-    /// Processes an action according to the current application state.
-    ///
-    /// Coordinates application transitions and delegates session-specific
-    /// behavior to the active session.
-    ///
-    /// Returns the outcome of the action, including any lifecycle transition.
+    /// Handles application transitions and delegates session-specific actions.
     pub fn handle_action(&mut self, action: Action) -> ActionResult {
         match &mut self.state {
             AppState::MainMenu => match action {
@@ -85,10 +72,7 @@ impl App {
         }
     }
 
-    /// Processes a simulation tick of the given duration in seconds.
-    ///
-    /// Does nothing without an active session. The session controls whether
-    /// gameplay advances.
+    /// Delegates simulation ticks (in seconds) to the active session, if any.
     pub fn update(&mut self, tick_duration: f32) {
         if let AppState::InGame(session) = &mut self.state {
             session.update(tick_duration);

@@ -1,7 +1,4 @@
-//! Rendering and visual representation of the game.
-//!
-//! Draws the current game state using Macroquad without
-//! modifying the underlying game logic or state.
+//! Renders the current state using Macroquad without modifying it.
 
 use crate::{
     app::AppState,
@@ -21,7 +18,6 @@ pub fn draw(state: &AppState) {
     draw_text(format!("FPS: {}", get_fps()), 1200.0, 20.0, 20.0, WHITE);
 }
 
-/// Renders the main menu.
 fn draw_main_menu() {
     clear_background(DARKPURPLE);
     draw_text("MAIN MENU", 20.0, 40.0, 40.0, WHITE);
@@ -29,7 +25,6 @@ fn draw_main_menu() {
     draw_text("[1] start game", 20.0, 80.0, 20.0, WHITE);
 }
 
-/// Renders the current session.
 fn draw_session(session: &GameSession) {
     match session.state() {
         SessionState::Playing => {

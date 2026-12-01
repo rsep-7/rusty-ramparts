@@ -19,7 +19,6 @@ const TICK_DURATION: f32 = 1.0 / 60.0;
 /// Maximum frame duration added to the simulation accumulator, in seconds.
 const MAX_FRAME_TIME: f32 = 0.2;
 
-/// Defines the initial window configuration.
 fn window_conf() -> Conf {
     Conf {
         window_title: String::from("Rusty Ramparts"),
