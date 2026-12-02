@@ -39,3 +39,12 @@ pub fn process_input() -> impl Iterator<Item = Action> {
     .into_iter()
     .filter(|action| is_action_pressed(*action))
 }
+
+const DEBUG_OVERLAY_KEY: KeyCode = KeyCode::Tab;
+
+/// Returns true if the debug overlay key was pressed this frame.
+///
+/// Kept seperate from 'Action' because the debug overlay is not part of the game state, but a developer tool.
+pub fn is_debug_toggle_pressed() -> bool {
+    is_key_pressed(DEBUG_OVERLAY_KEY)
+}

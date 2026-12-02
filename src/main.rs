@@ -2,13 +2,15 @@
 //!
 //! A tower defense game written in Rust using Macroquad.
 
+mod debug_overlay;
 mod game;
 mod keybindings;
 mod render;
 
-use keybindings::process_input;
+use keybindings::{is_debug_toggle_pressed, process_input};
 use macroquad::prelude::*;
 
+use crate::debug_overlay::DebugOverlay;
 use crate::game::Game;
 use crate::render::draw;
 
@@ -33,12 +35,17 @@ fn window_conf() -> Conf {
 #[macroquad::main(window_conf)]
 async fn main() {
     let mut game = Game::new();
+    let mut debug_overlay = DebugOverlay::new();
     let mut accumulator: f32 = 0.0;
 
     // Handle input, run game logic in fixed ticks and draw.
     // Logic runs at a fixed tick rate, independent of the display refresh rate.
     while game.is_running() {
         // 1. Input
+        if is_debug_toggle_pressed() {
+            debug_overlay.toggle();
+        }
+
         for action in process_input() {
             if game.handle_action(action) {
                 break; // Stop after the first valid action
@@ -58,7 +65,7 @@ async fn main() {
 
         // 3. Draw
         draw(game.state());
-
+        debug_overlay.draw(game.state());
         next_frame().await
     }
 }
