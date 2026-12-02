@@ -27,7 +27,7 @@ impl Binding {
 }
 
 /// Bindings grouped by input context.
-pub(crate) struct Keybindings {
+pub struct Keybindings {
     maps: HashMap<Context, Vec<Binding>>,
 }
 
