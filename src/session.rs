@@ -82,11 +82,14 @@ impl GameSession {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::{Health, MovementSpeed, Position, grid::Grid};
+    use crate::world::{
+        Health, MovementSpeed, Position,
+        grid::{Grid, Tile},
+    };
 
     #[test]
     fn new_session_starts_playing() {
-        let session = GameSession::new(World::new(Grid::new(3, 2)));
+        let session = GameSession::new(World::new(Grid::new(3, 2, Tile::Grass)));
 
         assert_eq!(session.state(), &SessionState::Playing);
         assert_eq!(session.world().grid().width(), 3);
@@ -95,7 +98,7 @@ mod tests {
 
     #[test]
     fn simulation_advances_only_while_playing() {
-        let mut world = World::new(Grid::new(32, 32));
+        let mut world = World::new(Grid::new(32, 32, Tile::Grass));
         world.spawn_enemy(
             Position::new(2.0, 16.0).unwrap(),
             Health::new(100),
@@ -159,7 +162,7 @@ mod tests {
 
             let mut session = GameSession {
                 state: initial,
-                world: World::new(Grid::new(3, 2)),
+                world: World::new(Grid::new(3, 2, Tile::Grass)),
             };
 
             let result = session.handle_action(action);

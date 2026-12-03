@@ -2,7 +2,10 @@
 
 use crate::action::{Action, ActionResult};
 use crate::session::{GameSession, SessionActionResult};
-use crate::world::{World, grid::Grid};
+use crate::world::{
+    World,
+    grid::{Grid, Tile},
+};
 use std::collections::HashSet;
 
 /// Owns the application state and coordinates the session lifecycle.
@@ -38,7 +41,7 @@ impl App {
         match &mut self.state {
             AppState::MainMenu => match action {
                 Action::StartGame => {
-                    let grid = Grid::new(32, 32);
+                    let grid = Grid::new(32, 32, Tile::Grass);
                     let world = World::new(grid);
                     self.state = AppState::InGame(GameSession::new(world));
                     ActionResult::Transitioned

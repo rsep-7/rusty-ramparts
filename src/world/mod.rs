@@ -57,12 +57,13 @@ impl World {
 
 #[cfg(test)]
 mod tests {
+    use super::grid::Tile;
     use super::*;
     use macroquad::math::Vec2;
 
     #[test]
     fn enemies_move_towards_target_without_overshooting() {
-        let mut world = World::new(Grid::new(32, 32));
+        let mut world = World::new(Grid::new(32, 32, Tile::Grass));
         world.spawn_enemy(
             Position::new(27.0, 12.0).unwrap(),
             Health::new(100),
@@ -92,7 +93,7 @@ mod tests {
 
     #[test]
     fn update_removes_only_dead_enemies() {
-        let mut world = World::new(Grid::new(32, 32));
+        let mut world = World::new(Grid::new(32, 32, Tile::Grass));
         let speed = MovementSpeed::new(2.0).unwrap();
         world.spawn_enemy(Position::new(2.0, 16.0).unwrap(), Health::new(10), speed);
         world.spawn_enemy(Position::new(4.0, 16.0).unwrap(), Health::new(100), speed);

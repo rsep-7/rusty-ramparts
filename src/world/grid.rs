@@ -3,7 +3,11 @@
 
 //! The tile grid that makes up the game map.
 
-pub use super::grid2d::*;
+use super::grid2d::Grid2D;
+
+// Preserve the existing terrain-grid coordinate and error types.
+#[allow(unused_imports)]
+pub use super::grid2d::{GridPosition, OutOfBounds};
 
 /// The terrain type of a single grid tile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,3 +71,6 @@ impl Tile {
         self.properties().tower_buildable
     }
 }
+
+/// A rectangular map of tiles.
+pub type Grid = Grid2D<Tile>;
