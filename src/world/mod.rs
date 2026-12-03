@@ -2,6 +2,7 @@
 
 mod enemy;
 pub mod grid;
+mod grid2d;
 
 pub use enemy::{Enemy, Health, MovementSpeed, Position};
 use grid::Grid;
