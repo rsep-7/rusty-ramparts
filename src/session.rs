@@ -1,6 +1,6 @@
 //! Session lifecycle and gameplay simulation, independent of the application lifecycle.
 
-use crate::action::Action;
+use crate::{action::Action, world::World};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum SessionState {
@@ -28,18 +28,26 @@ pub enum SessionActionResult {
 
 pub struct GameSession {
     state: SessionState,
+    world: World,
 }
 
 impl GameSession {
     /// Creates a fresh session in the playing state.
-    pub fn new() -> Self {
+    pub fn new(world: World) -> Self {
         GameSession {
             state: SessionState::Playing,
+            world,
         }
     }
 
     pub fn state(&self) -> &SessionState {
         &self.state
+    }
+
+    // Used by rendering.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub fn world(&self) -> &World {
+        &self.world
     }
 
     /// Handles session actions, leaving application transitions to the caller.
@@ -64,9 +72,9 @@ impl GameSession {
     }
 
     /// Advances gameplay only while playing (tick duration in seconds).
-    pub fn update(&mut self, _tick_duration: f32) {
+    pub fn update(&mut self, tick_duration: f32) {
         if matches!(self.state, SessionState::Playing) {
-            // Gameplay systems will be updated here.
+            self.world.update(tick_duration);
         }
     }
 }
@@ -74,12 +82,45 @@ impl GameSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::world::{Health, MovementSpeed, Position, grid::Grid};
 
     #[test]
     fn new_session_starts_playing() {
-        let session = GameSession::new();
+        let session = GameSession::new(World::new(Grid::new(3, 2)));
 
         assert_eq!(session.state(), &SessionState::Playing);
+        assert_eq!(session.world().grid().width(), 3);
+        assert_eq!(session.world().grid().height(), 2);
+    }
+
+    #[test]
+    fn simulation_advances_only_while_playing() {
+        let mut world = World::new(Grid::new(32, 32));
+        world.spawn_enemy(
+            Position::new(2.0, 16.0).unwrap(),
+            Health::new(100),
+            MovementSpeed::new(2.0).unwrap(),
+        );
+        let mut session = GameSession::new(world);
+        let position = |session: &GameSession| session.world().enemies()[0].position().as_vec2();
+
+        let start = position(&session);
+        session.update(0.5);
+        let moved = position(&session);
+        assert_ne!(moved, start);
+
+        session.handle_action(Action::Pause);
+        session.update(0.5);
+        assert_eq!(position(&session), moved);
+
+        session.handle_action(Action::Resume);
+        session.update(0.5);
+        let resumed = position(&session);
+        assert_ne!(resumed, moved);
+
+        session.handle_action(Action::GameOver);
+        session.update(0.5);
+        assert_eq!(position(&session), resumed);
     }
 
     #[test]
@@ -116,7 +157,10 @@ mod tests {
         for (initial, action, expected_state, expected_result) in cases {
             let context = format!("{initial:?} + {action:?}");
 
-            let mut session = GameSession { state: initial };
+            let mut session = GameSession {
+                state: initial,
+                world: World::new(Grid::new(3, 2)),
+            };
 
             let result = session.handle_action(action);
 

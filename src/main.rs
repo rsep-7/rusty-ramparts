@@ -4,10 +4,10 @@
 
 mod action;
 mod app;
-mod grid;
 mod input;
 mod render;
 mod session;
+mod world;
 
 use crate::input::{Keybindings, process_input};
 use macroquad::prelude::*;
