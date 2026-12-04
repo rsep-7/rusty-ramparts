@@ -27,12 +27,12 @@ impl Enemy {
         !self.health.is_depleted()
     }
 
-    pub(super) fn move_towards(&mut self, target_position: Position, delta_time: f32) {
+    pub(super) fn move_towards(&mut self, target_position: Position, tick_duration: f32) {
         assert!(
-            delta_time.is_finite() && delta_time >= 0.0,
-            "Delta time must be finite and non-negative, got {delta_time}"
+            tick_duration.is_finite() && tick_duration >= 0.0,
+            "Delta time must be finite and non-negative, got {tick_duration}"
         );
-        let max_distance = self.movement_speed.0 * delta_time;
+        let max_distance = self.movement_speed.0 * tick_duration;
 
         self.position = self.position.move_towards(target_position, max_distance);
     }
@@ -62,6 +62,7 @@ impl Position {
             "Movement distance must be finite and non-negative, got {max_distance}"
         );
 
+        // glam may snap to a nearby target even with a zero movement budget.
         if max_distance == 0.0 {
             return self;
         }
