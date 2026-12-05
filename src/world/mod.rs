@@ -3,11 +3,13 @@
 mod coordinates;
 mod enemy;
 mod grid;
+pub mod map;
 mod pathfinding;
 pub mod terrain;
 
 pub use coordinates::TilePosition;
 pub use enemy::{Enemy, Health, MovementSpeed};
+use map::Map;
 use pathfinding::FlowField;
 use terrain::TerrainGrid;
 
@@ -35,6 +37,12 @@ impl World {
             flow_field,
             enemies: Vec::new(),
         })
+    }
+
+    /// Creates a world from a loaded map, with the flag as the enemies' destination.
+    pub fn from_map(map: Map) -> Self {
+        let flag = map.flag();
+        Self::new(map.into_grid(), flag).expect("validated maps have a reachable flag")
     }
 
     // Used by grid rendering (#21).
