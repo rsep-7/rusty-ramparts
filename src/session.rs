@@ -83,34 +83,49 @@ impl GameSession {
 mod tests {
     use super::*;
     use crate::world::{
-        Health, MovementSpeed, Position,
-        grid::{Grid, Tile},
+        Health, MovementSpeed, TilePosition,
+        terrain::{TerrainGrid, Tile},
     };
 
     #[test]
     fn new_session_starts_playing() {
-        let session = GameSession::new(World::new(Grid::new(3, 2, Tile::Grass)));
+        let session = GameSession::new(
+            World::new(
+                TerrainGrid::new(3, 2, Tile::Grass),
+                TilePosition { column: 2, row: 1 },
+            )
+            .unwrap(),
+        );
 
         assert_eq!(session.state(), &SessionState::Playing);
-        assert_eq!(session.world().grid().width(), 3);
-        assert_eq!(session.world().grid().height(), 2);
+        assert_eq!(session.world().terrain_grid().width(), 3);
+        assert_eq!(session.world().terrain_grid().height(), 2);
     }
 
     #[test]
     fn simulation_advances_only_while_playing() {
-        let mut world = World::new(Grid::new(32, 32, Tile::Grass));
-        world.spawn_enemy(
-            Position::new(2.0, 16.0).unwrap(),
-            Health::new(100),
-            MovementSpeed::new(2.0).unwrap(),
-        );
+        let mut world = World::new(
+            TerrainGrid::new(5, 1, Tile::Grass),
+            TilePosition { column: 4, row: 0 },
+        )
+        .unwrap();
+        world
+            .spawn_enemy(
+                TilePosition { column: 0, row: 0 },
+                Health::new(100),
+                MovementSpeed::new(2.0).unwrap(),
+            )
+            .unwrap();
         let mut session = GameSession::new(world);
         let position = |session: &GameSession| session.world().enemies()[0].position().as_vec2();
 
-        let start = position(&session);
+        assert_eq!(
+            position(&session),
+            TilePosition { column: 0, row: 0 }.center().as_vec2()
+        );
         session.update(0.5);
         let moved = position(&session);
-        assert_ne!(moved, start);
+        assert_eq!(moved, macroquad::math::Vec2::new(1.5, 0.5));
 
         session.handle_action(Action::Pause);
         session.update(0.5);
@@ -119,7 +134,7 @@ mod tests {
         session.handle_action(Action::Resume);
         session.update(0.5);
         let resumed = position(&session);
-        assert_ne!(resumed, moved);
+        assert_eq!(resumed, macroquad::math::Vec2::new(2.5, 0.5));
 
         session.handle_action(Action::GameOver);
         session.update(0.5);
@@ -162,7 +177,11 @@ mod tests {
 
             let mut session = GameSession {
                 state: initial,
-                world: World::new(Grid::new(3, 2, Tile::Grass)),
+                world: World::new(
+                    TerrainGrid::new(3, 2, Tile::Grass),
+                    TilePosition { column: 2, row: 1 },
+                )
+                .unwrap(),
             };
 
             let result = session.handle_action(action);

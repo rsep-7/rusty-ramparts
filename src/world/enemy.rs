@@ -1,23 +1,29 @@
-use macroquad::math::Vec2;
+use super::{
+    FlowField, TilePosition, coordinates::WorldPosition, pathfinding::FlowCell,
+    terrain::TerrainGrid,
+};
 
 pub struct Enemy {
-    position: Position,
+    position: WorldPosition,
     health: Health,
-    movement_speed: MovementSpeed,
+    base_speed: MovementSpeed,
+    waypoint: Option<TilePosition>,
 }
 
 impl Enemy {
-    pub(super) fn new(position: Position, health: Health, movement_speed: MovementSpeed) -> Self {
+    pub(super) fn new(position: TilePosition, health: Health, base_speed: MovementSpeed) -> Self {
         Self {
-            position,
+            position: position.center(),
             health,
-            movement_speed,
+            base_speed,
+            waypoint: None,
         }
     }
-    #[cfg_attr(not(test), expect(dead_code))]
-    pub fn position(&self) -> Position {
+
+    pub fn position(&self) -> WorldPosition {
         self.position
     }
+
     // Used by combat once it is integrated.
     #[cfg_attr(not(test), expect(dead_code))]
     pub(super) fn take_damage(&mut self, damage: u32) {
@@ -27,48 +33,96 @@ impl Enemy {
         !self.health.is_depleted()
     }
 
-    pub(super) fn move_towards(&mut self, target_position: Position, tick_duration: f32) {
+    fn advance_towards(
+        &mut self,
+        destination: WorldPosition,
+        time_budget: f32,
+        effective_speed: MovementSpeed,
+    ) -> f32 {
         assert!(
-            tick_duration.is_finite() && tick_duration >= 0.0,
-            "Delta time must be finite and non-negative, got {tick_duration}"
-        );
-        let max_distance = self.movement_speed.0 * tick_duration;
-
-        self.position = self.position.move_towards(target_position, max_distance);
-    }
-}
-
-/// Finite world coordinates in tile units (one tile is one unit wide).
-#[derive(Clone, Copy)]
-pub struct Position(Vec2);
-
-impl Position {
-    pub fn new(x: f32, y: f32) -> Option<Self> {
-        if !x.is_finite() || !y.is_finite() {
-            return None;
-        }
-        Some(Self(Vec2 { x, y }))
-    }
-
-    #[cfg_attr(not(test), expect(dead_code))]
-    pub fn as_vec2(&self) -> Vec2 {
-        self.0
-    }
-
-    /// Moves towards a target by at most the given distance in world units.
-    fn move_towards(self, target_position: Self, max_distance: f32) -> Self {
-        assert!(
-            max_distance.is_finite() && max_distance >= 0.0,
-            "Movement distance must be finite and non-negative, got {max_distance}"
+            time_budget.is_finite() && time_budget >= 0.0,
+            "Delta time must be finite and non-negative, got {time_budget}"
         );
 
-        // glam may snap to a nearby target even with a zero movement budget.
-        if max_distance == 0.0 {
-            return self;
+        if effective_speed.0 == 0.0 {
+            return 0.0;
         }
 
-        let result = self.0.move_towards(target_position.0, max_distance);
-        Self::new(result.x, result.y).expect("Movement produced a non-finite position")
+        let mut distance_budget = effective_speed.0 * time_budget;
+
+        (self.position, distance_budget) = self.position.move_towards(destination, distance_budget);
+        let time_remaining = distance_budget / effective_speed.0;
+        time_remaining
+    }
+
+    pub(super) fn follow_path(
+        &mut self,
+        flow_field: &FlowField,
+        tick_duration: f32,
+        terrain_grid: &TerrainGrid,
+    ) {
+        let mut time_budget = tick_duration;
+        while time_budget > 0.0 {
+            self.waypoint = self.waypoint.or_else(|| self.next_waypoint(flow_field));
+
+            let Some(waypoint) = self.waypoint else {
+                return;
+            };
+
+            let Some((destination, effective_speed)) =
+                self.next_movement_segment(terrain_grid, waypoint)
+            else {
+                return;
+            };
+
+            time_budget = self.advance_towards(destination, time_budget, effective_speed);
+
+            if self.position == waypoint.center() {
+                self.waypoint = None;
+            }
+        }
+    }
+
+    fn next_waypoint(&self, flow_field: &FlowField) -> Option<TilePosition> {
+        let terrain_position = self.position.to_tile_position()?;
+        match flow_field.get(terrain_position)? {
+            FlowCell::Next(next) => Some(next),
+            FlowCell::Unreachable | FlowCell::Destination => None,
+        }
+    }
+
+    fn next_movement_segment(
+        &self,
+        terrain_grid: &TerrainGrid,
+        waypoint: TilePosition,
+    ) -> Option<(WorldPosition, MovementSpeed)> {
+        let current_tile = self.position.to_tile_position()?;
+        let waypoint_center = waypoint.center();
+        let distance_to_waypoint = self.position.distance_to(waypoint_center);
+
+        let (destination, terrain_position) = if distance_to_waypoint > 0.5 {
+            (
+                current_tile.center().midpoint(waypoint_center),
+                current_tile,
+            )
+        } else {
+            (waypoint_center, waypoint)
+        };
+
+        Some((
+            destination,
+            self.effective_speed(terrain_grid, terrain_position)?,
+        ))
+    }
+
+    fn effective_speed(
+        &self,
+        terrain_grid: &TerrainGrid,
+        terrain_position: TilePosition,
+    ) -> Option<MovementSpeed> {
+        let tile = terrain_grid.get(terrain_position)?;
+        let speed_multiplier = tile.properties().speed_multiplier?;
+        Some(self.base_speed.scaled(speed_multiplier))
     }
 }
 
@@ -83,6 +137,14 @@ impl MovementSpeed {
             return None;
         }
         Some(Self(movement_speed))
+    }
+
+    pub(super) fn scaled(self, multiplier: f32) -> Self {
+        assert!(
+            multiplier.is_finite() && multiplier >= 0.0,
+            "Speed multiplier must be finite and non-negative, got {multiplier}"
+        );
+        Self::new(self.0 * multiplier).expect("Scaled movement speed must be finite")
     }
 }
 
@@ -100,5 +162,42 @@ impl Health {
 
     fn is_depleted(&self) -> bool {
         self.0 == 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn movement_speed_rejects_invalid_values() {
+        for value in [-1.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert!(MovementSpeed::new(value).is_none());
+        }
+        assert_eq!(MovementSpeed::new(0.0).unwrap().0, 0.0);
+        assert_eq!(MovementSpeed::new(2.0).unwrap().0, 2.0);
+    }
+
+    #[test]
+    fn scaling_preserves_valid_speed() {
+        let speed = MovementSpeed::new(4.0).unwrap();
+        for (multiplier, expected) in [(0.0, 0.0), (0.5, 2.0), (1.0, 4.0), (2.0, 8.0)] {
+            assert_eq!(speed.scaled(multiplier).0, expected);
+        }
+    }
+
+    #[test]
+    fn scaling_rejects_invalid_multipliers() {
+        // Even a zero base speed must not accept a negative multiplier.
+        let speed = MovementSpeed::new(0.0).unwrap();
+        for multiplier in [-1.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert!(std::panic::catch_unwind(|| speed.scaled(multiplier)).is_err());
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "Scaled movement speed must be finite")]
+    fn scaling_rejects_overflow() {
+        MovementSpeed::new(f32::MAX).unwrap().scaled(2.0);
     }
 }
