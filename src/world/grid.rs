@@ -8,6 +8,7 @@ use super::coordinates::TilePosition;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OutOfBounds;
 
+/// A rectangular, row-major grid of cells.
 #[derive(Debug, Clone)]
 pub struct Grid<T> {
     width: usize,
@@ -65,6 +66,7 @@ impl<T> Grid<T> {
         self.index_of(pos).map(|index| &self.cells[index])
     }
 
+    /// Returns mutable access to an in-bounds cell.
     pub fn get_mut(&mut self, pos: TilePosition) -> Option<&mut T> {
         self.index_of(pos).map(|index| &mut self.cells[index])
     }
@@ -125,6 +127,7 @@ impl<T> Grid<T> {
         Some(index)
     }
 
+    /// Converts a valid linear index to its tile coordinates.
     pub(super) fn position_of(&self, index: usize) -> Option<TilePosition> {
         if index >= self.cells.len() {
             return None;
@@ -136,6 +139,7 @@ impl<T> Grid<T> {
         Some(TilePosition { column, row })
     }
 
+    /// Returns the total number of cells.
     pub(super) fn len(&self) -> usize {
         self.cells.len()
     }

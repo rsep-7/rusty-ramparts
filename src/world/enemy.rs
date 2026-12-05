@@ -3,6 +3,7 @@ use super::{
     terrain::TerrainGrid,
 };
 
+/// An enemy that follows the flow field towards its destination.
 pub struct Enemy {
     position: WorldPosition,
     health: Health,
@@ -11,6 +12,7 @@ pub struct Enemy {
 }
 
 impl Enemy {
+    /// Creates an enemy at the center of the spawn tile.
     pub(super) fn new(position: TilePosition, health: Health, base_speed: MovementSpeed) -> Self {
         Self {
             position: position.center(),
@@ -20,6 +22,8 @@ impl Enemy {
         }
     }
 
+    // Used by enemy rendering.
+    #[cfg_attr(not(test), expect(dead_code))]
     pub fn position(&self) -> WorldPosition {
         self.position
     }
@@ -33,6 +37,7 @@ impl Enemy {
         !self.health.is_depleted()
     }
 
+    /// Advances at the given speed and returns the unused time in seconds.
     fn advance_towards(
         &mut self,
         destination: WorldPosition,
@@ -51,10 +56,10 @@ impl Enemy {
         let mut distance_budget = effective_speed.0 * time_budget;
 
         (self.position, distance_budget) = self.position.move_towards(destination, distance_budget);
-        let time_remaining = distance_budget / effective_speed.0;
-        time_remaining
+        distance_budget / effective_speed.0 // time_remaining
     }
 
+    /// Follows tile-center waypoints within the tick budget in seconds.
     pub(super) fn follow_path(
         &mut self,
         flow_field: &FlowField,
@@ -91,6 +96,7 @@ impl Enemy {
         }
     }
 
+    /// Splits movement at tile boundaries so each segment uses its own terrain speed.
     fn next_movement_segment(
         &self,
         terrain_grid: &TerrainGrid,
@@ -131,7 +137,7 @@ impl Enemy {
 pub struct MovementSpeed(f32);
 
 impl MovementSpeed {
-    #[cfg_attr(not(test), expect(dead_code))]
+    /// Returns `None` for negative or non-finite speeds.
     pub fn new(movement_speed: f32) -> Option<Self> {
         if !movement_speed.is_finite() || movement_speed < 0.0 {
             return None;
@@ -139,6 +145,7 @@ impl MovementSpeed {
         Some(Self(movement_speed))
     }
 
+    /// Scales the speed; panics if the multiplier or result is invalid.
     pub(super) fn scaled(self, multiplier: f32) -> Self {
         assert!(
             multiplier.is_finite() && multiplier >= 0.0,
@@ -148,6 +155,7 @@ impl MovementSpeed {
     }
 }
 
+/// Remaining hit points, with damage saturating at zero.
 pub struct Health(u32);
 
 impl Health {

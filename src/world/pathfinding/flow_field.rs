@@ -2,6 +2,7 @@ use crate::world::{
     coordinates::TilePosition, grid::Grid, pathfinding::dijkstra::dijkstra, terrain::TerrainGrid,
 };
 
+/// Navigation state of a single cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::world) enum FlowCell {
     Unreachable,
@@ -9,11 +10,13 @@ pub(in crate::world) enum FlowCell {
     Destination,
 }
 
+/// Stores the next step towards a shared destination for each reachable tile.
 pub(in crate::world) struct FlowField {
     grid: Grid<FlowCell>,
 }
 
 impl FlowField {
+    /// Initializes a field with only the destination marked reachable.
     pub(super) fn new(terrain_grid: &TerrainGrid, destination: TilePosition) -> Option<Self> {
         let destination_tile = terrain_grid.get(destination)?;
         if !destination_tile.is_walkable() {
@@ -34,6 +37,7 @@ impl FlowField {
         self.grid[position] = FlowCell::Next(next_position);
     }
 
+    /// Computes cheapest routes to the destination, if possible.
     pub(in crate::world) fn compute(
         terrain_grid: &TerrainGrid,
         destination: TilePosition,
@@ -45,6 +49,7 @@ impl FlowField {
         self.grid.get(position).copied()
     }
 
+    /// Returns whether a tile can reach the destination, including the destination itself.
     pub(in crate::world) fn is_reachable(&self, position: TilePosition) -> bool {
         matches!(
             self.get(position),

@@ -6,6 +6,7 @@ use crate::world::{
 };
 use std::{cmp::Reverse, collections::BinaryHeap};
 
+/// Runs Dijkstra backwards from the destination to build a flow field.
 pub(super) fn dijkstra(terrain_grid: &TerrainGrid, destination: TilePosition) -> Option<FlowField> {
     let mut flow_field = FlowField::new(terrain_grid, destination)?;
     let mut costs = Grid::new(terrain_grid.width(), terrain_grid.height(), u32::MAX);
@@ -15,11 +16,13 @@ pub(super) fn dijkstra(terrain_grid: &TerrainGrid, destination: TilePosition) ->
     queue.push(Reverse((0, destination)));
 
     while let Some(Reverse((cost, position))) = queue.pop() {
+        // Ignore stale queue entries.
         if cost > costs[position] {
             continue;
         }
 
         for neighbour in terrain_grid.neighbours(position) {
+            // Reverse traversal charges the tile being left in the forward direction.
             let Some(step_cost) = movement_cost(terrain_grid[neighbour]) else {
                 continue;
             };
@@ -36,6 +39,7 @@ pub(super) fn dijkstra(terrain_grid: &TerrainGrid, destination: TilePosition) ->
     Some(flow_field)
 }
 
+/// Converts terrain speed into an integer traversal cost; blocked tiles have no cost.
 fn movement_cost(tile: Tile) -> Option<u32> {
     tile.properties()
         .speed_multiplier

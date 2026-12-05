@@ -11,6 +11,7 @@ pub use enemy::{Enemy, Health, MovementSpeed};
 use pathfinding::FlowField;
 use terrain::TerrainGrid;
 
+/// Why an enemy could not be spawned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpawnError {
     OutOfBounds,
@@ -18,6 +19,7 @@ pub enum SpawnError {
     NoPathToDestination,
 }
 
+/// Owns the terrain, navigation data and active enemies.
 pub struct World {
     terrain_grid: TerrainGrid,
     flow_field: FlowField,
@@ -25,6 +27,7 @@ pub struct World {
 }
 
 impl World {
+    /// Creates a world, or returns `None` if pathfinding cannot be initialized.
     pub fn new(terrain_grid: TerrainGrid, destination: TilePosition) -> Option<Self> {
         let flow_field = FlowField::compute(&terrain_grid, destination)?;
         Some(Self {
@@ -40,6 +43,7 @@ impl World {
         &self.terrain_grid
     }
 
+    /// Spawns an enemy at the center of a reachable, walkable tile.
     // Used by the upcoming wave/spawn logic.
     #[cfg_attr(not(test), expect(dead_code))]
     pub fn spawn_enemy(

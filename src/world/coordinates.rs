@@ -5,6 +5,7 @@ use macroquad::math::Vec2;
 pub struct WorldPosition(Vec2);
 
 impl WorldPosition {
+    /// Returns `None` if either coordinate is non-finite.
     pub fn new(x: f32, y: f32) -> Option<Self> {
         if !x.is_finite() || !y.is_finite() {
             return None;
@@ -46,6 +47,7 @@ impl WorldPosition {
         )
     }
 
+    /// Returns the containing tile coordinates, without checking map bounds.
     pub fn to_tile_position(self) -> Option<TilePosition> {
         let x = self.0.x;
         let y = self.0.y;
@@ -64,6 +66,7 @@ impl WorldPosition {
         self.0.distance(position.0)
     }
 
+    /// Returns the midpoint without overflowing the coordinate sum.
     pub(super) fn midpoint(self, other: Self) -> Self {
         Self(self.0 * 0.5 + other.0 * 0.5)
     }
@@ -77,6 +80,7 @@ pub struct TilePosition {
 }
 
 impl TilePosition {
+    /// Returns the tile center in world coordinates.
     pub fn center(&self) -> WorldPosition {
         WorldPosition(Vec2 {
             x: self.column as f32 + 0.5,
