@@ -90,7 +90,7 @@ mod tests {
     #[test]
     fn new_session_starts_playing() {
         let session = GameSession::new(
-            World::new(
+            World::with_flag(
                 TerrainGrid::new(3, 2, Tile::Grass),
                 TilePosition { column: 2, row: 1 },
             )
@@ -104,7 +104,7 @@ mod tests {
 
     #[test]
     fn simulation_advances_only_while_playing() {
-        let mut world = World::new(
+        let mut world = World::with_flag(
             TerrainGrid::new(5, 1, Tile::Grass),
             TilePosition { column: 4, row: 0 },
         )
@@ -177,7 +177,7 @@ mod tests {
 
             let mut session = GameSession {
                 state: initial,
-                world: World::new(
+                world: World::with_flag(
                     TerrainGrid::new(3, 2, Tile::Grass),
                     TilePosition { column: 2, row: 1 },
                 )

@@ -3,12 +3,13 @@
 mod coordinates;
 mod enemy;
 mod grid;
+pub mod map;
 mod pathfinding;
 pub mod terrain;
 
 pub use coordinates::TilePosition;
 pub use enemy::{Enemy, Health, MovementSpeed};
-use pathfinding::FlowField;
+use map::Map;
 use terrain::TerrainGrid;
 
 /// Why an enemy could not be spawned.
@@ -19,28 +20,43 @@ pub enum SpawnError {
     NoPathToDestination,
 }
 
-/// Owns the terrain, navigation data and active enemies.
+/// Owns the map, its navigation data and active enemies.
 pub struct World {
-    terrain_grid: TerrainGrid,
-    flow_field: FlowField,
+    map: Map,
     enemies: Vec<Enemy>,
 }
 
 impl World {
-    /// Creates a world, or returns `None` if pathfinding cannot be initialized.
-    pub fn new(terrain_grid: TerrainGrid, destination: TilePosition) -> Option<Self> {
-        let flow_field = FlowField::compute(&terrain_grid, destination)?;
-        Some(Self {
-            terrain_grid,
-            flow_field,
+    /// Creates a world from a validated map, with the flag as the enemies' destination.
+    pub fn new(map: Map) -> Self {
+        Self {
+            map,
             enemies: Vec::new(),
-        })
+        }
+    }
+
+    /// Creates a world with the portal on the flag, for tests that spawn enemies directly.
+    #[cfg(test)]
+    pub fn with_flag(terrain_grid: TerrainGrid, flag: TilePosition) -> Option<Self> {
+        Map::new(terrain_grid, flag, flag).ok().map(Self::new)
     }
 
     // Used by grid rendering (#21).
     #[cfg_attr(not(test), expect(dead_code))]
     pub fn terrain_grid(&self) -> &TerrainGrid {
-        &self.terrain_grid
+        self.map.grid()
+    }
+
+    // Used by the upcoming wave/spawn logic.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub fn portal(&self) -> TilePosition {
+        self.map.portal()
+    }
+
+    // Used by flag rendering.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub fn flag(&self) -> TilePosition {
+        self.map.flag()
     }
 
     /// Spawns an enemy at the center of a reachable, walkable tile.
@@ -53,13 +69,14 @@ impl World {
         base_speed: MovementSpeed,
     ) -> Result<(), SpawnError> {
         let tile = self
-            .terrain_grid
+            .map
+            .grid()
             .get(position)
             .ok_or(SpawnError::OutOfBounds)?;
         if !tile.is_walkable() {
             return Err(SpawnError::UnwalkableTile);
         }
-        if !self.flow_field.is_reachable(position) {
+        if !self.map.flow_field().is_reachable(position) {
             return Err(SpawnError::NoPathToDestination);
         }
 
@@ -77,7 +94,7 @@ impl World {
     pub fn update(&mut self, tick_duration: f32) {
         self.enemies.retain(Enemy::is_alive);
         for enemy in &mut self.enemies {
-            enemy.follow_path(&self.flow_field, tick_duration, &self.terrain_grid);
+            enemy.follow_path(self.map.flow_field(), tick_duration, self.map.grid());
         }
     }
 }
