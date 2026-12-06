@@ -4,10 +4,7 @@
 //! The tile grid that makes up the game map.
 
 use super::grid::Grid;
-
 // Preserve the existing terrain-grid coordinate and error types.
-#[allow(unused_imports)]
-pub use super::{coordinates::TilePosition, grid::OutOfBounds};
 
 /// The terrain type of a single grid tile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
