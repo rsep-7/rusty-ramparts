@@ -2,7 +2,10 @@
 
 use crate::action::{Action, ActionResult};
 use crate::session::{GameSession, SessionActionResult};
-use crate::world::{World, grid::Grid};
+use crate::world::{
+    TilePosition, World,
+    terrain::{TerrainGrid, Tile},
+};
 use std::collections::HashSet;
 
 /// Owns the application state and coordinates the session lifecycle.
@@ -38,8 +41,14 @@ impl App {
         match &mut self.state {
             AppState::MainMenu => match action {
                 Action::StartGame => {
-                    let grid = Grid::new(32, 32);
-                    let world = World::new(grid);
+                    let terrain_grid = TerrainGrid::new(32, 32, Tile::Grass);
+                    let destination = TilePosition {
+                        column: 30,
+                        row: 16,
+                    };
+
+                    let world = World::new(terrain_grid, destination)
+                        .expect("default map must have a valid destination");
                     self.state = AppState::InGame(GameSession::new(world));
                     ActionResult::Transitioned
                 }
@@ -139,12 +148,23 @@ mod tests {
 
     #[test]
     fn starting_again_creates_fresh_session() {
-        let mut app = App::new();
+        use crate::world::{Health, MovementSpeed};
 
-        assert_eq!(
-            app.handle_action(Action::StartGame),
-            ActionResult::Transitioned
-        );
+        let mut world = World::new(
+            TerrainGrid::new(3, 1, Tile::Grass),
+            TilePosition { column: 2, row: 0 },
+        )
+        .unwrap();
+        world
+            .spawn_enemy(
+                TilePosition { column: 0, row: 0 },
+                Health::new(100),
+                MovementSpeed::new(2.0).unwrap(),
+            )
+            .unwrap();
+        let mut app = App {
+            state: AppState::InGame(GameSession::new(world)),
+        };
         assert_eq!(app.handle_action(Action::Pause), ActionResult::Transitioned);
         assert_eq!(
             app.handle_action(Action::ExitToMenu),
@@ -158,6 +178,10 @@ mod tests {
             ActionResult::Transitioned
         );
         assert_session_state(&app, SessionState::Playing);
+        let AppState::InGame(session) = app.state() else {
+            unreachable!("Expected an active game session");
+        };
+        assert!(session.world().enemies().is_empty());
     }
 
     #[test]

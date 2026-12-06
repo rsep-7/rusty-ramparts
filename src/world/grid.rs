@@ -1,99 +1,48 @@
-// TODO: remove once the grid is used in the game loop.
 #![allow(dead_code)]
 
-//! The tile grid that makes up the game map.
+use std::ops::{Index, IndexMut};
 
-/// The terrain type of a single grid tile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tile {
-    Grass,
-    Rock,
-    Swamp,
-    Water,
-}
-
-/// Gameplay properties of a tile type.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct TileProperties {
-    /// Whether barricades can be built on this tile type.
-    pub barricade_buildable: bool,
-    /// Whether towers can be built directly on this tile type, without a barricade beneath.
-    pub tower_buildable: bool,
-    /// Speed multiplier for enemies walking on this tile type, or `None` if it cannot be walked on.
-    pub movement_coefficient: Option<f32>,
-}
-
-impl Tile {
-    /// Returns the gameplay properties of this tile type.
-    pub fn properties(self) -> TileProperties {
-        match self {
-            Tile::Grass => TileProperties {
-                barricade_buildable: true,
-                tower_buildable: false,
-                movement_coefficient: Some(1.0),
-            },
-            Tile::Rock => TileProperties {
-                barricade_buildable: false,
-                tower_buildable: true,
-                movement_coefficient: None,
-            },
-            Tile::Swamp => TileProperties {
-                barricade_buildable: false,
-                tower_buildable: false,
-                movement_coefficient: Some(0.5),
-            },
-            Tile::Water => TileProperties {
-                barricade_buildable: false,
-                tower_buildable: false,
-                movement_coefficient: None,
-            },
-        }
-    }
-
-    /// Returns `true` if enemies can walk on this tile type.
-    pub fn is_walkable(self) -> bool {
-        self.properties().movement_coefficient.is_some()
-    }
-
-    /// Returns `true` if barricades can be built on this tile type.
-    pub fn can_build_barricade(self) -> bool {
-        self.properties().barricade_buildable
-    }
-
-    /// Returns `true` if towers can be built directly on this tile type, without a barricade.
-    pub fn can_build_tower(self) -> bool {
-        self.properties().tower_buildable
-    }
-}
-
-/// Tile position on the grid, counted from the top-left corner, starting with 0.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct GridPosition {
-    pub column: usize,
-    pub row: usize,
-}
+use super::coordinates::TilePosition;
 
 /// Error returned when a position lies outside the grid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OutOfBounds;
 
-/// A rectangular map of tiles.
+/// A rectangular, row-major grid of cells.
 #[derive(Debug, Clone)]
-pub struct Grid {
+pub struct Grid<T> {
     width: usize,
     height: usize,
-    /// Tiles are stored row-by-row.
-    tiles: Vec<Tile>,
+    /// Cells are stored row-by-row.
+    cells: Vec<T>,
 }
 
-impl Grid {
-    /// Creates a grid of the given size, with grass tiles only.
-    pub fn new(width: usize, height: usize) -> Self {
-        let tiles = vec![Tile::Grass; width * height];
+impl<T> Index<TilePosition> for Grid<T> {
+    type Output = T;
+
+    fn index(&self, position: TilePosition) -> &Self::Output {
+        self.get(position).expect("grid position out of bounds")
+    }
+}
+
+impl<T> IndexMut<TilePosition> for Grid<T> {
+    fn index_mut(&mut self, position: TilePosition) -> &mut Self::Output {
+        self.get_mut(position).expect("grid position out of bounds")
+    }
+}
+
+impl<T> Grid<T> {
+    /// Creates a grid of the given size, filled with the given value.
+    pub fn new(width: usize, height: usize, initial_value: T) -> Self
+    where
+        T: Clone,
+    {
+        let cells =
+            vec![initial_value; width.checked_mul(height).expect("grid dimensions overflow")];
         Self {
             width,
             height,
-            tiles,
+            cells,
         }
     }
 
@@ -108,23 +57,27 @@ impl Grid {
     }
 
     /// Returns `true` if the position lies inside the grid.
-    pub fn contains(&self, pos: GridPosition) -> bool {
-        self.index(pos).is_some()
+    pub fn contains(&self, pos: TilePosition) -> bool {
+        self.index_of(pos).is_some()
     }
 
-    /// Returns the tile type at the position, or `None` if it lies outside the grid.
-    pub fn get(&self, pos: GridPosition) -> Option<Tile> {
-        self.index(pos).map(|index| self.tiles[index])
+    /// Returns the value at the position, or `None` if it lies outside the grid.
+    pub fn get(&self, pos: TilePosition) -> Option<&T> {
+        self.index_of(pos).map(|index| &self.cells[index])
     }
 
-    /// Replaces the tile at the position.
+    /// Returns mutable access to an in-bounds cell.
+    pub fn get_mut(&mut self, pos: TilePosition) -> Option<&mut T> {
+        self.index_of(pos).map(|index| &mut self.cells[index])
+    }
+
+    /// Replaces the value at the position.
     ///
     /// # Errors
     ///
     /// Returns [`OutOfBounds`] if the position lies outside the grid.
-    pub fn set(&mut self, pos: GridPosition, tile: Tile) -> Result<(), OutOfBounds> {
-        let index = self.index(pos).ok_or(OutOfBounds)?;
-        self.tiles[index] = tile;
+    pub fn set(&mut self, position: TilePosition, value: T) -> Result<(), OutOfBounds> {
+        *self.get_mut(position).ok_or(OutOfBounds)? = value;
         Ok(())
     }
 
@@ -132,26 +85,26 @@ impl Grid {
     /// skipping any that lie outside the grid.
     ///
     /// Returns no positions if `pos` itself lies outside the grid.
-    pub fn neighbours(&self, pos: GridPosition) -> impl Iterator<Item = GridPosition> {
+    pub fn neighbours(&self, pos: TilePosition) -> impl Iterator<Item = TilePosition> {
         let candidates = if self.contains(pos) {
             [
-                // Top tile
-                pos.row.checked_sub(1).map(|row| GridPosition {
+                // Top cell
+                pos.row.checked_sub(1).map(|row| TilePosition {
                     column: pos.column,
                     row,
                 }),
-                // Right tile
-                pos.column.checked_add(1).map(|column| GridPosition {
+                // Right cell
+                pos.column.checked_add(1).map(|column| TilePosition {
                     column,
                     row: pos.row,
                 }),
-                // Bottom tile
-                pos.row.checked_add(1).map(|row| GridPosition {
+                // Bottom cell
+                pos.row.checked_add(1).map(|row| TilePosition {
                     column: pos.column,
                     row,
                 }),
-                // Left tile
-                pos.column.checked_sub(1).map(|column| GridPosition {
+                // Left cell
+                pos.column.checked_sub(1).map(|column| TilePosition {
                     column,
                     row: pos.row,
                 }),
@@ -165,13 +118,30 @@ impl Grid {
             .filter(|&candidate| self.contains(candidate))
     }
 
-    /// Converts a position to its index in `tiles`, or `None` if it lies outside the grid.
-    fn index(&self, pos: GridPosition) -> Option<usize> {
+    /// Converts a position to its index in `cells`, or `None` if it lies outside the grid.
+    pub(super) fn index_of(&self, pos: TilePosition) -> Option<usize> {
         if pos.row >= self.height || pos.column >= self.width {
             return None;
         }
         let index = self.width * pos.row + pos.column;
         Some(index)
+    }
+
+    /// Converts a valid linear index to its tile coordinates.
+    pub(super) fn position_of(&self, index: usize) -> Option<TilePosition> {
+        if index >= self.cells.len() {
+            return None;
+        }
+
+        let row = index / self.width;
+        let column = index % self.width;
+
+        Some(TilePosition { column, row })
+    }
+
+    /// Returns the total number of cells.
+    pub(super) fn len(&self) -> usize {
+        self.cells.len()
     }
 }
 
@@ -179,132 +149,116 @@ impl Grid {
 mod tests {
     use super::*;
 
+    fn pos(column: usize, row: usize) -> TilePosition {
+        TilePosition { column, row }
+    }
+
     #[test]
-    fn new_grid_is_all_grass() {
-        let grid = Grid::new(3, 2);
+    fn new_grid_is_filled_with_initial_value() {
+        let grid = Grid::new(3, 2, 7u8);
         assert_eq!(grid.width(), 3);
         assert_eq!(grid.height(), 2);
-        assert_eq!(
-            grid.get(GridPosition { column: 0, row: 0 }),
-            Some(Tile::Grass)
-        );
-        assert_eq!(
-            grid.get(GridPosition { column: 2, row: 0 }),
-            Some(Tile::Grass)
-        );
-        assert_eq!(
-            grid.get(GridPosition { column: 0, row: 1 }),
-            Some(Tile::Grass)
-        );
-        assert_eq!(
-            grid.get(GridPosition { column: 2, row: 1 }),
-            Some(Tile::Grass)
-        );
+        assert_eq!(grid.len(), 6);
+
+        for row in 0..2 {
+            for column in 0..3 {
+                assert_eq!(grid.get(pos(column, row)), Some(&7));
+            }
+        }
     }
 
     #[test]
-    fn index_counts_row_by_row() {
-        let grid = Grid::new(3, 2);
-        assert_eq!(grid.index(GridPosition { column: 0, row: 0 }), Some(0));
-        assert_eq!(grid.index(GridPosition { column: 1, row: 0 }), Some(1));
-        assert_eq!(grid.index(GridPosition { column: 2, row: 0 }), Some(2));
-        assert_eq!(grid.index(GridPosition { column: 0, row: 1 }), Some(3));
-        assert_eq!(grid.index(GridPosition { column: 1, row: 1 }), Some(4));
-        assert_eq!(grid.index(GridPosition { column: 2, row: 1 }), Some(5));
+    fn cells_store_independent_values() {
+        let mut grid = Grid::new(3, 2, 0u8);
+        for (index, position) in [
+            pos(0, 0),
+            pos(1, 0),
+            pos(2, 0),
+            pos(0, 1),
+            pos(1, 1),
+            pos(2, 1),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            grid.set(position, index as u8 + 1).unwrap();
+        }
+
+        for (index, position) in [
+            pos(0, 0),
+            pos(1, 0),
+            pos(2, 0),
+            pos(0, 1),
+            pos(1, 1),
+            pos(2, 1),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(grid.get(position), Some(&(index as u8 + 1)));
+            assert_eq!(grid[position], index as u8 + 1);
+        }
+
+        grid[pos(1, 0)] = 9;
+        assert_eq!(grid.get(pos(1, 0)), Some(&9));
+        assert_eq!(grid.get(pos(1, 1)), Some(&5));
     }
 
     #[test]
-    fn get_outside_grid_returns_none() {
-        let grid = Grid::new(3, 2);
-        assert_eq!(grid.get(GridPosition { column: 3, row: 0 }), None);
-        assert_eq!(grid.get(GridPosition { column: 0, row: 2 }), None);
+    fn grid_access_checks_bounds() {
+        let mut grid = Grid::new(3, 2, 7u8);
+        for position in [pos(3, 0), pos(0, 2), pos(3, 1), pos(2, 2)] {
+            assert!(!grid.contains(position));
+            assert_eq!(grid.get(position), None);
+            assert_eq!(grid.get_mut(position), None);
+            assert_eq!(grid.set(position, 9), Err(OutOfBounds));
+        }
+
+        for row in 0..2 {
+            for column in 0..3 {
+                let position = pos(column, row);
+                assert!(grid.contains(position));
+                assert_eq!(grid.get(position), Some(&7));
+            }
+        }
     }
 
     #[test]
-    fn set_then_get_returns_new_tile() {
-        let mut grid = Grid::new(3, 2);
-        assert_eq!(
-            grid.set(GridPosition { column: 2, row: 1 }, Tile::Rock),
-            Ok(())
-        );
-        assert_eq!(
-            grid.get(GridPosition { column: 2, row: 1 }),
-            Some(Tile::Rock)
-        );
-    }
-
-    #[test]
-    fn set_outside_grid_returns_error() {
-        let mut grid = Grid::new(3, 2);
-        assert_eq!(
-            grid.set(GridPosition { column: 2, row: 2 }, Tile::Rock),
-            Err(OutOfBounds)
-        );
-        assert_eq!(
-            grid.set(GridPosition { column: 3, row: 1 }, Tile::Rock),
-            Err(OutOfBounds)
-        );
-    }
-
-    #[test]
-    fn contains_checks_bounds() {
-        let grid = Grid::new(3, 2);
-        assert!(!grid.contains(GridPosition { column: 3, row: 0 }));
-        assert!(!grid.contains(GridPosition { column: 3, row: 1 }));
-        assert!(!grid.contains(GridPosition { column: 0, row: 2 }));
-        assert!(!grid.contains(GridPosition { column: 2, row: 2 }));
-        assert!(grid.contains(GridPosition { column: 0, row: 0 }));
-        assert!(grid.contains(GridPosition { column: 0, row: 1 }));
-        assert!(grid.contains(GridPosition { column: 2, row: 0 }));
-        assert!(grid.contains(GridPosition { column: 2, row: 1 }));
-    }
-
-    #[test]
-    fn neighbour_count_depends_on_position() {
-        let grid = Grid::new(3, 3);
-        assert_eq!(
-            grid.neighbours(GridPosition { column: 1, row: 1 }).count(),
-            4
-        );
-        assert_eq!(
-            grid.neighbours(GridPosition { column: 0, row: 0 }).count(),
-            2
-        );
-        assert_eq!(
-            grid.neighbours(GridPosition { column: 1, row: 0 }).count(),
-            3
-        );
-        assert_eq!(
-            grid.neighbours(GridPosition { column: 2, row: 2 }).count(),
-            2
-        );
+    fn index_and_position_round_trip() {
+        let grid = Grid::new(3, 2, 0u8);
+        for row in 0..2 {
+            for column in 0..3 {
+                let position = pos(column, row);
+                let index = grid.index_of(position).unwrap();
+                assert_eq!(grid.position_of(index), Some(position));
+            }
+        }
+        for index in 0..grid.len() {
+            assert_eq!(grid.index_of(grid.position_of(index).unwrap()), Some(index));
+        }
+        assert_eq!(grid.position_of(grid.len()), None);
+        assert_eq!(Grid::new(0, 2, 0u8).position_of(0), None);
     }
 
     #[test]
     fn neighbours_are_adjacent() {
-        let grid = Grid::new(3, 3);
-
-        let expected_corner = [
-            GridPosition { column: 2, row: 1 },
-            GridPosition { column: 1, row: 2 },
-        ];
-        let actual_corner = grid.neighbours(GridPosition { column: 2, row: 2 });
-        assert!(actual_corner.eq(expected_corner));
-
-        let expected_center = [
-            GridPosition { column: 1, row: 0 },
-            GridPosition { column: 2, row: 1 },
-            GridPosition { column: 1, row: 2 },
-            GridPosition { column: 0, row: 1 },
-        ];
-        let actual_center = grid.neighbours(GridPosition { column: 1, row: 1 });
-        assert!(actual_center.eq(expected_center));
+        let grid = Grid::new(3, 3, 0u8);
+        for (position, expected) in [
+            (pos(1, 1), &[pos(1, 0), pos(2, 1), pos(1, 2), pos(0, 1)][..]),
+            (pos(0, 0), &[pos(1, 0), pos(0, 1)][..]),
+            (pos(2, 2), &[pos(2, 1), pos(1, 2)][..]),
+            (pos(1, 0), &[pos(2, 0), pos(1, 1), pos(0, 0)][..]),
+        ] {
+            assert!(
+                grid.neighbours(position).eq(expected.iter().copied()),
+                "{position:?}"
+            );
+        }
     }
 
     #[test]
     fn position_outside_grid_returns_no_neighbours() {
-        let grid = Grid::new(3, 3);
-        let mut neighbours = grid.neighbours(GridPosition { column: 3, row: 1 });
-        assert!(neighbours.next().is_none());
+        let grid = Grid::new(3, 3, 0u8);
+        assert!(grid.neighbours(pos(3, 1)).next().is_none());
     }
 }
