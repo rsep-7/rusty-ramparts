@@ -2,11 +2,11 @@
 
 use crate::action::{Action, ActionResult};
 use crate::session::{GameSession, SessionActionResult};
-use crate::world::{
-    TilePosition, World,
-    terrain::{TerrainGrid, Tile},
-};
+use crate::world::{World, map::Map};
 use std::collections::HashSet;
+
+/// TODO, level chooser
+const MAP_PATH: &str = "assets/maps/dev.map";
 
 /// Owns the application state and coordinates the session lifecycle.
 pub struct App {
@@ -40,18 +40,17 @@ impl App {
     fn handle_action(&mut self, action: Action) -> ActionResult {
         match &mut self.state {
             AppState::MainMenu => match action {
-                Action::StartGame => {
-                    let terrain_grid = TerrainGrid::new(32, 32, Tile::Grass);
-                    let destination = TilePosition {
-                        column: 30,
-                        row: 16,
-                    };
-
-                    let world = World::new(terrain_grid, destination)
-                        .expect("default map must have a valid destination");
-                    self.state = AppState::InGame(GameSession::new(world));
-                    ActionResult::Transitioned
-                }
+                Action::StartGame => match Map::load(MAP_PATH) {
+                    Ok(map) => {
+                        let world = World::from_map(map);
+                        self.state = AppState::InGame(GameSession::new(world));
+                        ActionResult::Transitioned
+                    }
+                    Err(error) => {
+                        eprintln!("error: {error}");
+                        ActionResult::Ignored
+                    }
+                },
                 Action::QuitGame => {
                     self.state = AppState::Exiting;
                     ActionResult::Transitioned
@@ -148,7 +147,10 @@ mod tests {
 
     #[test]
     fn starting_again_creates_fresh_session() {
-        use crate::world::{Health, MovementSpeed};
+        use crate::world::{
+            Health, MovementSpeed, TilePosition,
+            terrain::{TerrainGrid, Tile},
+        };
 
         let mut world = World::new(
             TerrainGrid::new(3, 1, Tile::Grass),
