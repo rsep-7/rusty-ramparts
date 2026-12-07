@@ -44,7 +44,7 @@ impl GameSession {
         &self.state
     }
 
-    // Used by rendering.
+    /// Returns the game world of this session.
     pub fn world(&self) -> &World {
         &self.world
     }

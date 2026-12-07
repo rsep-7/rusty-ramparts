@@ -41,6 +41,7 @@ impl World {
         Map::new(terrain_grid, flag, flag).ok().map(Self::new)
     }
 
+    /// Returns the terrain grid of the map.
     pub fn terrain_grid(&self) -> &TerrainGrid {
         self.map.grid()
     }
