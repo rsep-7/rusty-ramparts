@@ -2,6 +2,7 @@
 
 mod coordinates;
 mod enemy;
+mod entity;
 mod grid;
 pub mod map;
 mod pathfinding;
@@ -9,7 +10,9 @@ pub mod terrain;
 
 pub use coordinates::TilePosition;
 pub use enemy::{Enemy, Health, MovementSpeed};
+use entity::EnemyKey;
 use map::Map;
+use slotmap::DenseSlotMap;
 use terrain::TerrainGrid;
 
 /// Why an enemy could not be spawned.
@@ -23,7 +26,7 @@ pub enum SpawnError {
 /// Owns the map, its navigation data and active enemies.
 pub struct World {
     map: Map,
-    enemies: Vec<Enemy>,
+    enemies: DenseSlotMap<EnemyKey, Enemy>,
 }
 
 impl World {
@@ -31,7 +34,7 @@ impl World {
     pub fn new(map: Map) -> Self {
         Self {
             map,
-            enemies: Vec::new(),
+            enemies: DenseSlotMap::with_key(),
         }
     }
 
@@ -57,7 +60,7 @@ impl World {
         self.map.flag()
     }
 
-    /// Spawns an enemy at the center of a reachable, walkable tile.
+    /// Spawns an enemy at the center of a reachable, walkable tile and returns its key.
     // Used by the upcoming wave/spawn logic.
     #[cfg_attr(not(test), expect(dead_code))]
     pub fn spawn_enemy(
@@ -65,7 +68,7 @@ impl World {
         position: TilePosition,
         health: Health,
         base_speed: MovementSpeed,
-    ) -> Result<(), SpawnError> {
+    ) -> Result<EnemyKey, SpawnError> {
         let tile = self
             .map
             .grid()
@@ -78,18 +81,32 @@ impl World {
             return Err(SpawnError::NoPathToDestination);
         }
 
-        self.enemies.push(Enemy::new(position, health, base_speed));
-        Ok(())
+        Ok(self
+            .enemies
+            .insert(Enemy::new(position, health, base_speed)))
     }
 
-    pub fn enemies(&self) -> &[Enemy] {
-        &self.enemies
+    /// Iterates over active enemies and their keys, in unspecified order.
+    pub fn enemies(&self) -> impl Iterator<Item = (EnemyKey, &Enemy)> {
+        self.enemies.iter()
+    }
+
+    /// Returns the enemy for a key from this world, or `None` if it is no longer valid.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub fn enemy(&self, key: EnemyKey) -> Option<&Enemy> {
+        self.enemies.get(key)
+    }
+
+    /// Returns a mutable reference to the enemy, or `None` if the key is no longer valid.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub fn enemy_mut(&mut self, key: EnemyKey) -> Option<&mut Enemy> {
+        self.enemies.get_mut(key)
     }
 
     /// Removes dead enemies and advances movement by the given time in seconds.
     pub fn update(&mut self, tick_duration: f32) {
-        self.enemies.retain(Enemy::is_alive);
-        for enemy in &mut self.enemies {
+        self.enemies.retain(|_, enemy| enemy.is_alive());
+        for enemy in self.enemies.values_mut() {
             enemy.follow_path(self.map.flow_field(), tick_duration, self.map.grid());
         }
     }
