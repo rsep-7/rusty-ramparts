@@ -14,6 +14,7 @@ pub(in crate::world) enum FlowCell {
 }
 
 /// Stores the next step towards a shared destination for each reachable tile.
+#[derive(Debug, Clone)]
 pub(in crate::world) struct FlowField {
     grid: Grid<FlowCell>,
 }

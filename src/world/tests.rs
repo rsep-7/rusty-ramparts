@@ -5,7 +5,7 @@ use macroquad::math::Vec2;
 #[test]
 fn enemy_stops_at_destination_without_overshooting() {
     let target = TilePosition { column: 2, row: 0 };
-    let mut world = World::new(TerrainGrid::new(3, 1, Tile::Grass), target).unwrap();
+    let mut world = World::with_flag(TerrainGrid::new(3, 1, Tile::Grass), target).unwrap();
     world
         .spawn_enemy(
             TilePosition { column: 1, row: 0 },
@@ -40,7 +40,7 @@ fn enemy_stops_at_destination_without_overshooting() {
 fn enemy_reaches_waypoint_center_before_turning() {
     let mut grid = TerrainGrid::new(3, 2, Tile::Grass);
     grid[TilePosition { column: 1, row: 0 }] = Tile::Rock;
-    let mut world = World::new(grid, TilePosition { column: 2, row: 0 }).unwrap();
+    let mut world = World::with_flag(grid, TilePosition { column: 2, row: 0 }).unwrap();
     world
         .spawn_enemy(
             TilePosition { column: 0, row: 0 },
@@ -73,7 +73,7 @@ fn enemy_reaches_waypoint_center_before_turning() {
 #[test]
 fn spawn_enemy_places_enemy_at_tile_center() {
     let start = TilePosition { column: 0, row: 1 };
-    let mut world = World::new(
+    let mut world = World::with_flag(
         TerrainGrid::new(3, 2, Tile::Grass),
         TilePosition { column: 2, row: 1 },
     )
@@ -95,7 +95,7 @@ fn spawn_enemy_places_enemy_at_tile_center() {
 fn invalid_spawn_positions_leave_existing_enemies_unchanged() {
     let mut grid = TerrainGrid::new(4, 1, Tile::Grass);
     grid[TilePosition { column: 1, row: 0 }] = Tile::Water;
-    let mut world = World::new(grid, TilePosition { column: 3, row: 0 }).unwrap();
+    let mut world = World::with_flag(grid, TilePosition { column: 3, row: 0 }).unwrap();
     let speed = MovementSpeed::new(2.0).unwrap();
     world
         .spawn_enemy(TilePosition { column: 2, row: 0 }, Health::new(100), speed)
@@ -127,7 +127,7 @@ fn invalid_spawn_positions_leave_existing_enemies_unchanged() {
 #[test]
 fn enemy_spawned_on_destination_stays_there() {
     let target = TilePosition { column: 1, row: 0 };
-    let mut world = World::new(TerrainGrid::new(2, 1, Tile::Grass), target).unwrap();
+    let mut world = World::with_flag(TerrainGrid::new(2, 1, Tile::Grass), target).unwrap();
     world
         .spawn_enemy(target, Health::new(100), MovementSpeed::new(2.0).unwrap())
         .unwrap();
@@ -145,7 +145,7 @@ fn enemy_spawned_on_destination_stays_there() {
 
 #[test]
 fn update_removes_only_dead_enemies() {
-    let mut world = World::new(
+    let mut world = World::with_flag(
         TerrainGrid::new(4, 1, Tile::Grass),
         TilePosition { column: 3, row: 0 },
     )
@@ -171,8 +171,8 @@ fn enemy_uses_remaining_time_across_waypoints() {
     let mut grid = TerrainGrid::new(4, 2, Tile::Grass);
     grid[TilePosition { column: 1, row: 0 }] = Tile::Rock;
     let target = TilePosition { column: 3, row: 1 };
-    let mut world = World::new(grid.clone(), target).unwrap();
-    let mut split_world = World::new(grid, target).unwrap();
+    let mut world = World::with_flag(grid.clone(), target).unwrap();
+    let mut split_world = World::with_flag(grid, target).unwrap();
 
     for world in [&mut world, &mut split_world] {
         world
@@ -196,7 +196,7 @@ fn enemy_uses_remaining_time_across_waypoints() {
 
 #[test]
 fn enemy_with_zero_speed_does_not_move() {
-    let mut world = World::new(
+    let mut world = World::with_flag(
         TerrainGrid::new(2, 1, Tile::Grass),
         TilePosition { column: 1, row: 0 },
     )
@@ -241,7 +241,7 @@ fn enemy_changes_speed_at_tile_boundaries_in_all_directions() {
         corridor[start] = Tile::Grass;
         corridor[target] = Tile::Grass;
 
-        let mut world = World::new(corridor, target).unwrap();
+        let mut world = World::with_flag(corridor, target).unwrap();
         world
             .spawn_enemy(start, Health::new(100), MovementSpeed::new(2.0).unwrap())
             .unwrap();
@@ -273,8 +273,8 @@ fn enemy_uses_remaining_time_across_terrain_changes() {
     grid[TilePosition { column: 1, row: 0 }] = Tile::Swamp;
     let target = TilePosition { column: 2, row: 0 };
 
-    let mut world = World::new(grid.clone(), target).unwrap();
-    let mut split_world = World::new(grid, target).unwrap();
+    let mut world = World::with_flag(grid.clone(), target).unwrap();
+    let mut split_world = World::with_flag(grid, target).unwrap();
     for world in [&mut world, &mut split_world] {
         world
             .spawn_enemy(
@@ -293,4 +293,15 @@ fn enemy_uses_remaining_time_across_terrain_changes() {
     let expected = Vec2::new(2.25, 0.5);
     assert_eq!(world.enemies()[0].position().as_vec2(), expected);
     assert_eq!(split_world.enemies()[0].position().as_vec2(), expected);
+}
+
+#[test]
+fn keeps_portal_and_flag_from_map() {
+    let portal = TilePosition { column: 0, row: 0 };
+    let flag = TilePosition { column: 2, row: 1 };
+    let map = Map::new(TerrainGrid::new(3, 2, Tile::Grass), portal, flag).unwrap();
+    let world = World::new(map);
+
+    assert_eq!(world.portal(), portal);
+    assert_eq!(world.flag(), flag);
 }

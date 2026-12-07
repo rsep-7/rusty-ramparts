@@ -1,5 +1,7 @@
 use super::{
-    FlowField, TilePosition, coordinates::WorldPosition, pathfinding::FlowCell,
+    TilePosition,
+    coordinates::WorldPosition,
+    pathfinding::{FlowCell, FlowField},
     terrain::TerrainGrid,
 };
 
