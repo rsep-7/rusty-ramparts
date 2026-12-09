@@ -1,21 +1,23 @@
 //! Owns the gameplay state and advances its simulation.
 
 mod coordinates;
-mod enemy;
-mod entity;
+mod entities;
 mod grid;
 pub mod map;
 mod pathfinding;
 pub mod terrain;
 
 pub use coordinates::TilePosition;
-pub use enemy::{Enemy, Health, MovementSpeed};
-pub use entity::EnemyKey;
+pub use entities::{
+    enemy::{Enemy, Health, MovementSpeed},
+    id::{EnemyKey, TowerKey},
+    store::EntityStore,
+    tower::{Tower, TowerType},
+};
 use map::Map;
-use slotmap::DenseSlotMap;
 use terrain::TerrainGrid;
 
-/// Why an enemy could not be spawned.
+/// Why an entity could not be created.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpawnError {
     OutOfBounds,
@@ -23,10 +25,10 @@ pub enum SpawnError {
     NoPathToDestination,
 }
 
-/// Owns the map, its navigation data and active enemies.
+/// Owns the map, its navigation data and active entities.
 pub struct World {
     map: Map,
-    enemies: DenseSlotMap<EnemyKey, Enemy>,
+    entities: EntityStore,
 }
 
 impl World {
@@ -34,8 +36,18 @@ impl World {
     pub fn new(map: Map) -> Self {
         Self {
             map,
-            enemies: DenseSlotMap::with_key(),
+            entities: EntityStore::default(),
         }
+    }
+
+    /// Returns the entity store.
+    pub fn entities(&self) -> &EntityStore {
+        &self.entities
+    }
+
+    #[cfg(test)]
+    fn entities_mut(&mut self) -> &mut EntityStore {
+        &mut self.entities
     }
 
     /// Creates a world with the portal on the flag, for tests that spawn enemies directly.
@@ -83,31 +95,28 @@ impl World {
         }
 
         Ok(self
-            .enemies
+            .entities
             .insert(Enemy::new(position, health, base_speed)))
     }
 
-    /// Iterates over active enemies and their keys, in unspecified order.
-    pub fn enemies(&self) -> impl ExactSizeIterator<Item = (EnemyKey, &Enemy)> {
-        self.enemies.iter()
-    }
-
-    /// Returns the enemy for a key from this world, or `None` if it is no longer valid.
+    /// Creates a tower at an in-bounds tile without validating placement.
     #[cfg_attr(not(test), expect(dead_code))]
-    pub fn enemy(&self, key: EnemyKey) -> Option<&Enemy> {
-        self.enemies.get(key)
-    }
+    pub fn create_tower(
+        &mut self,
+        position: TilePosition,
+        tower_type: TowerType,
+    ) -> Result<TowerKey, SpawnError> {
+        if self.map.grid().get(position).is_none() {
+            return Err(SpawnError::OutOfBounds);
+        }
 
-    /// Returns a mutable reference to the enemy, or `None` if the key is no longer valid.
-    #[cfg_attr(not(test), expect(dead_code))]
-    pub fn enemy_mut(&mut self, key: EnemyKey) -> Option<&mut Enemy> {
-        self.enemies.get_mut(key)
+        Ok(self.entities.insert(Tower::new(position, tower_type)))
     }
 
     /// Removes dead enemies and advances movement by the given time in seconds.
     pub fn update(&mut self, tick_duration: f32) {
-        self.enemies.retain(|_, enemy| enemy.is_alive());
-        for enemy in self.enemies.values_mut() {
+        self.entities.retain::<Enemy>(|_, enemy| enemy.is_alive());
+        for (_, enemy) in self.entities.iter_mut::<Enemy>() {
             enemy.follow_path(self.map.flow_field(), tick_duration, self.map.grid());
         }
     }

@@ -116,8 +116,15 @@ mod tests {
             )
             .unwrap();
         let mut session = GameSession::new(world);
-        let position =
-            |session: &GameSession| session.world().enemy(key).unwrap().position().as_vec2();
+        let position = |session: &GameSession| {
+            session
+                .world()
+                .entities()
+                .get(key)
+                .unwrap()
+                .position()
+                .as_vec2()
+        };
 
         assert_eq!(
             position(&session),

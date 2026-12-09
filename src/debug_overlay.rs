@@ -3,7 +3,10 @@
 //! Toggled via `Action::ToggleDebugOverlay` (see the global keybindings).
 //! Draws on top of the game without modifying the game state.
 
-use crate::app::AppState;
+use crate::{
+    app::AppState,
+    world::{Enemy, Tower},
+};
 use macroquad::prelude::*;
 
 /// Font size of the overlay text in pixels.
@@ -80,7 +83,14 @@ pub fn draw(state: &AppState, frame_stats: &FrameStats) {
             let grid = world.terrain_grid();
             lines.push(format!("State: InGame ({:?})", session.state()));
             lines.push(format!("Map: {} x {} tiles", grid.width(), grid.height()));
-            lines.push(format!("Enemies: {}", world.enemies().len()));
+            lines.push(format!(
+                "Enemies: {}",
+                world.entities().iter::<Enemy>().len()
+            ));
+            lines.push(format!(
+                "Towers: {}",
+                world.entities().iter::<Tower>().len()
+            ));
         }
         AppState::Exiting => return,
     }
