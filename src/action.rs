@@ -7,6 +7,7 @@ pub enum Action {
     QuitGame,
     Resume,
     StartGame,
+    ToggleDebugOverlay,
 }
 
 impl Action {
@@ -19,7 +20,12 @@ impl Action {
             Action::Resume => 3,
             Action::GameOver => 4,
             Action::ExitToMenu => 5,
+            Action::ToggleDebugOverlay => 6,
         }
+    }
+
+    pub fn is_context_independent(&self) -> bool {
+        matches!(self, Action::ToggleDebugOverlay)
     }
 }
 

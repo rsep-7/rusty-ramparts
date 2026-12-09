@@ -1,21 +1,25 @@
 //! Renders the current state using Macroquad without modifying it.
 
 use crate::{
-    app::AppState,
+    app::{App, AppState},
+    debug_overlay::{self, FrameStats},
     session::{GameSession, SessionState},
 };
 use macroquad::prelude::*;
 
-/// Renders the current application state without modifying gameplay data.
+/// Renders the current application state without modifying gameplay data,
+/// with the debug overlay on top if it is enabled.
 ///
 /// Does nothing when the application is exiting.
-pub fn draw(state: &AppState) {
-    match state {
+pub fn draw(app: &App, frame_stats: &FrameStats) {
+    match app.state() {
         AppState::MainMenu => draw_main_menu(),
         AppState::InGame(session) => draw_session(session),
         AppState::Exiting => return,
     }
-    draw_text(format!("FPS: {}", get_fps()), 1200.0, 20.0, 20.0, WHITE);
+    if app.is_debug_overlay_visible() {
+        debug_overlay::draw(app.state(), frame_stats);
+    }
 }
 
 fn draw_main_menu() {

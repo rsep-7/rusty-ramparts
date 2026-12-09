@@ -4,6 +4,7 @@
 
 mod action;
 mod app;
+mod debug_overlay;
 mod input;
 mod render;
 mod session;
@@ -13,6 +14,7 @@ use crate::input::{Keybindings, process_input};
 use macroquad::prelude::*;
 
 use crate::app::App;
+use crate::debug_overlay::FrameStats;
 use crate::render::draw;
 
 /// Duration of one simulation tick, in seconds.
@@ -44,6 +46,7 @@ async fn main() {
     let mut app = App::new();
     let mut accumulator: f32 = 0.0;
     let keybindings = Keybindings::default();
+    let mut frame_stats = FrameStats::new();
 
     // Handle input, run app logic in fixed ticks and draw.
     // Logic runs at a fixed tick rate, independent of the display refresh rate.
@@ -64,7 +67,8 @@ async fn main() {
         }
 
         // 3. Draw
-        draw(app.state());
+        frame_stats.record(get_frame_time());
+        draw(&app, &frame_stats);
 
         next_frame().await
     }

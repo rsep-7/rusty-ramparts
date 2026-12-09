@@ -41,8 +41,6 @@ impl World {
         Map::new(terrain_grid, flag, flag).ok().map(Self::new)
     }
 
-    // Used by grid rendering (#21).
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn terrain_grid(&self) -> &TerrainGrid {
         self.map.grid()
     }
@@ -84,8 +82,6 @@ impl World {
         Ok(())
     }
 
-    // Used by enemy rendering.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn enemies(&self) -> &[Enemy] {
         &self.enemies
     }

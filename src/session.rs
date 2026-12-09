@@ -45,7 +45,6 @@ impl GameSession {
     }
 
     // Used by rendering.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn world(&self) -> &World {
         &self.world
     }
