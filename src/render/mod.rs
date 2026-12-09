@@ -1,10 +1,11 @@
 //! Renders the current state using Macroquad without modifying it.
 
-mod coordinates;
+mod transformation;
 
 use crate::{
     app::{App, AppState},
     debug_overlay::{self, FrameStats},
+    render::transformation::{grid_origin, pixels_per_tile},
     session::{GameSession, SessionState},
     world::TilePosition,
     world::terrain::{TerrainGrid, Tile},
@@ -15,9 +16,6 @@ use macroquad::prelude::*;
 /// A multiple of [`TILE_SIZE`], so that the map area stays tile-aligned.
 const HUD_HEIGHT: f32 = 144.0;
 
-/// Edge length of a tile in 1x scale, in pixels.
-const TILE_SIZE: f32 = 16.0;
-
 /// Returns a placeholder color for the tile type, until the actual sprites are rendered.
 fn tile_color(tile: Tile) -> Color {
     match tile {
@@ -26,16 +24,6 @@ fn tile_color(tile: Tile) -> Color {
         Tile::Swamp => DARKBROWN,
         Tile::Water => DARKBLUE,
     }
-}
-
-/// Returns the largest tile size at which the grid fits into `area`.
-/// The result is always a whole multiple of [`TILE_SIZE`], and never smaller than [`TILE_SIZE`],
-/// even if the grid doesn't fit at 1x.
-fn tile_size(grid: &TerrainGrid, area: Rect) -> f32 {
-    let scale_x = area.w / (grid.width() as f32 * TILE_SIZE);
-    let scale_y = area.h / (grid.height() as f32 * TILE_SIZE);
-    let scale = scale_x.min(scale_y).floor().max(1.0);
-    scale * TILE_SIZE
 }
 
 /// Returns the screen area that is reserved for the map.
@@ -51,16 +39,6 @@ fn hud_area() -> Rect {
         screen_width(),
         HUD_HEIGHT,
     )
-}
-
-/// Returns the position of the grid's top left corner,
-/// so that the grid is centered in `area`.
-fn grid_origin(grid: &TerrainGrid, area: Rect, tile_size: f32) -> Vec2 {
-    let grid_size = vec2(
-        grid.width() as f32 * tile_size,
-        grid.height() as f32 * tile_size,
-    );
-    area.center() - grid_size / 2.0
 }
 
 /// Renders the current application state without modifying gameplay data.
@@ -122,7 +100,7 @@ fn draw_session(session: &GameSession) {
 /// Draws every tile of the grid, scaled to fit and centered in the map screen area.
 fn draw_grid(grid: &TerrainGrid) {
     let area = map_area();
-    let tile_size = tile_size(grid, area);
+    let tile_size = pixels_per_tile(grid, area);
     let origin = grid_origin(grid, area, tile_size);
 
     for row in 0..grid.height() {
@@ -133,45 +111,5 @@ fn draw_grid(grid: &TerrainGrid) {
                 draw_rectangle(x, y, tile_size, tile_size, tile_color(tile));
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const MAP_AREA: Rect = Rect {
-        x: 0.0,
-        y: 0.0,
-        w: 1280.0,
-        h: 576.0,
-    };
-
-    #[test]
-    fn tile_size_picks_largest_fitting_scale() {
-        assert_eq!(
-            tile_size(&TerrainGrid::new(80, 36, Tile::Grass), MAP_AREA),
-            16.0
-        );
-        assert_eq!(
-            tile_size(&TerrainGrid::new(40, 18, Tile::Grass), MAP_AREA),
-            32.0
-        );
-        assert_eq!(
-            tile_size(&TerrainGrid::new(26, 12, Tile::Grass), MAP_AREA),
-            48.0
-        );
-    }
-
-    #[test]
-    fn tile_size_never_drops_below_1x() {
-        let grid = TerrainGrid::new(200, 100, Tile::Grass);
-        assert_eq!(tile_size(&grid, MAP_AREA), TILE_SIZE);
-    }
-
-    #[test]
-    fn grid_origin_centers_grid_in_area() {
-        let grid = TerrainGrid::new(32, 18, Tile::Grass);
-        assert_eq!(grid_origin(&grid, MAP_AREA, 32.0), vec2(128.0, 0.0));
     }
 }
