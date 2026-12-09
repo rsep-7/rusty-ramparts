@@ -1,5 +1,7 @@
 //! Renders the current state using Macroquad without modifying it.
 
+mod coordinates;
+
 use crate::{
     app::{App, AppState},
     debug_overlay::{self, FrameStats},

@@ -7,7 +7,7 @@ pub mod map;
 mod pathfinding;
 pub mod terrain;
 
-pub use coordinates::TilePosition;
+pub use coordinates::{TilePosition, WorldPosition};
 pub use enemy::{Enemy, Health, MovementSpeed};
 use map::Map;
 use terrain::TerrainGrid;
