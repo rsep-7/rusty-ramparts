@@ -11,6 +11,7 @@ const MAP_PATH: &str = "assets/maps/dev.map";
 /// Owns the application state and coordinates the session lifecycle.
 pub struct App {
     state: AppState,
+    debug_overlay_visible: bool,
 }
 
 pub enum AppState {
@@ -25,6 +26,7 @@ impl App {
     pub fn new() -> Self {
         App {
             state: AppState::MainMenu,
+            debug_overlay_visible: false,
         }
     }
 
@@ -36,8 +38,19 @@ impl App {
         &self.state
     }
 
+    /// Returns whether the debug overlay should be drawn.
+    pub fn is_debug_overlay_visible(&self) -> bool {
+        self.debug_overlay_visible
+    }
+
     /// Handles application transitions and delegates session-specific actions.
     fn handle_action(&mut self, action: Action) -> ActionResult {
+        // Works in every state except exiting and never changes the input context.
+        if action == Action::ToggleDebugOverlay && self.is_running() {
+            self.debug_overlay_visible = !self.debug_overlay_visible;
+            return ActionResult::Handled;
+        }
+
         match &mut self.state {
             AppState::MainMenu => match action {
                 Action::StartGame => match Map::load(MAP_PATH) {
@@ -166,6 +179,7 @@ mod tests {
             .unwrap();
         let mut app = App {
             state: AppState::InGame(GameSession::new(world)),
+            debug_overlay_visible: false,
         };
         assert_eq!(app.handle_action(Action::Pause), ActionResult::Transitioned);
         assert_eq!(
@@ -270,5 +284,25 @@ mod tests {
         app.handle_action(A::StartGame);
         app.handle_actions(vec![A::StartGame, A::QuitGame, A::GameOver]);
         assert_session_state(&app, SessionState::GameOver);
+    }
+
+    #[test]
+    fn debug_overlay_toggles_in_every_state() {
+        let mut app = App::new();
+        assert!(!app.is_debug_overlay_visible());
+
+        assert_eq!(
+            app.handle_action(Action::ToggleDebugOverlay),
+            ActionResult::Handled
+        );
+        assert!(app.is_debug_overlay_visible());
+
+        app.handle_action(Action::StartGame);
+        assert_eq!(
+            app.handle_action(Action::ToggleDebugOverlay),
+            ActionResult::Handled
+        );
+        assert!(!app.is_debug_overlay_visible());
+        assert_session_state(&app, SessionState::Playing);
     }
 }

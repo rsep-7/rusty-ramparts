@@ -62,6 +62,13 @@ impl Default for Keybindings {
                     Action::ExitToMenu,
                 )],
             ),
+            (
+                Context::Global,
+                vec![Binding::pressed(
+                    PhysicalInput::Keyboard(KeyCode::GraveAccent),
+                    Action::ToggleDebugOverlay,
+                )],
+            ),
         ];
         Self {
             maps: HashMap::from(defaults),

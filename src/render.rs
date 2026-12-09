@@ -13,9 +13,8 @@ pub fn draw(state: &AppState) {
     match state {
         AppState::MainMenu => draw_main_menu(),
         AppState::InGame(session) => draw_session(session),
-        AppState::Exiting => return,
+        AppState::Exiting => {}
     }
-    draw_text(format!("FPS: {}", get_fps()), 1200.0, 20.0, 20.0, WHITE);
 }
 
 fn draw_main_menu() {
