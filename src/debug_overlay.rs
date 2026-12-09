@@ -69,6 +69,8 @@ pub fn draw(state: &AppState, frame_stats: &FrameStats) {
             frame_stats.average_frame_time() * 1000.0
         ),
         format!("Mouse: {:.0}, {:.0}", mouse_x, mouse_y),
+        format!("Screen: {:.0} x {:.0}", screen_width(), screen_height()),
+        format!("DPI scale: {:.2}", screen_dpi_scale()),
     ];
 
     match state {
