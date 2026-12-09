@@ -89,15 +89,25 @@ fn draw_session(session: &GameSession) {
             draw_grid(session.world().terrain_grid());
             let hud = hud_area();
             draw_rectangle(hud.x, hud.y, hud.w, hud.h, GRAY);
-            draw_text("PLAYING", 20.0, 40.0, 40.0, WHITE);
-            draw_text("[Esc] pause game", 20.0, 60.0, 20.0, WHITE);
-            draw_text("[2] enter game over state", 20.0, 80.0, 20.0, WHITE);
+            draw_text("PLAYING", 20.0, 480.0, 40.0, WHITE);
+            draw_text("[Esc] pause game", 20.0, 500.0, 20.0, WHITE);
+            draw_text("[2] enter game over state", 20.0, 520.0, 20.0, WHITE);
         }
         SessionState::Paused => {
-            clear_background(BLUE);
-            draw_text("PAUSED", 20.0, 40.0, 40.0, WHITE);
-            draw_text("[Esc] exit to main menu", 20.0, 60.0, 20.0, WHITE);
-            draw_text("[1] resume game", 20.0, 80.0, 20.0, WHITE);
+            clear_background(BLACK);
+            draw_grid(session.world().terrain_grid());
+            let hud = hud_area();
+            draw_rectangle(hud.x, hud.y, hud.w, hud.h, GRAY);
+            draw_rectangle(
+                0.0,
+                0.0,
+                screen_width(),
+                screen_height(),
+                Color::new(0.0, 0.0, 0.0, 0.5),
+            );
+            draw_text("PAUSED", 20.0, 480.0, 40.0, WHITE);
+            draw_text("[Esc] exit to main menu", 20.0, 500.0, 20.0, WHITE);
+            draw_text("[1] resume game", 20.0, 520.0, 20.0, WHITE);
         }
         SessionState::GameOver => {
             clear_background(GREEN);
