@@ -68,10 +68,7 @@ async fn main() {
 
         // 3. Draw
         frame_stats.record(get_frame_time());
-        draw(app.state());
-        if app.is_debug_overlay_visible() {
-            debug_overlay::draw(app.state(), &frame_stats);
-        }
+        draw(&app, &frame_stats);
 
         next_frame().await
     }

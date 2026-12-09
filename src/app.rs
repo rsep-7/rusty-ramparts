@@ -84,14 +84,19 @@ impl App {
     }
 
     /// Processes a frame's actions in the supplied order, without duplicates.
-    /// Stops after the first transition to avoid applying actions from the old context.
+    /// After the first transition, only context-independent actions are applied,
+    /// since the others belong to the old context.
     pub fn handle_actions(&mut self, mut actions: Vec<Action>) {
         let mut seen = HashSet::new();
         actions.retain(|action| seen.insert(*action));
 
+        let mut transitioned = false;
         for action in actions {
+            if transitioned && !action.is_context_independent() {
+                continue;
+            }
             if let ActionResult::Transitioned = self.handle_action(action) {
-                break;
+                transitioned = true;
             }
         }
     }

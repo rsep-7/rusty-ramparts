@@ -23,6 +23,10 @@ impl Action {
             Action::ToggleDebugOverlay => 6,
         }
     }
+
+    pub fn is_context_independent(&self) -> bool {
+        matches!(self, Action::ToggleDebugOverlay)
+    }
 }
 
 /// Outcome of an action processed by the application.
