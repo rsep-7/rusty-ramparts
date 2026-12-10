@@ -108,7 +108,7 @@ mod tests {
             TilePosition { column: 4, row: 0 },
         )
         .unwrap();
-        world
+        let key = world
             .spawn_enemy(
                 TilePosition { column: 0, row: 0 },
                 Health::new(100),
@@ -116,7 +116,8 @@ mod tests {
             )
             .unwrap();
         let mut session = GameSession::new(world);
-        let position = |session: &GameSession| session.world().enemies()[0].position().as_vec2();
+        let position =
+            |session: &GameSession| session.world().enemy(key).unwrap().position().as_vec2();
 
         assert_eq!(
             position(&session),

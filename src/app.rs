@@ -202,7 +202,7 @@ mod tests {
         let AppState::InGame(session) = app.state() else {
             unreachable!("Expected an active game session");
         };
-        assert!(session.world().enemies().is_empty());
+        assert!(session.world().enemies().next().is_none());
     }
 
     #[test]
