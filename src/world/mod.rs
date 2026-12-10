@@ -87,7 +87,7 @@ impl World {
     }
 
     /// Iterates over active enemies and their keys, in unspecified order.
-    pub fn enemies(&self) -> impl Iterator<Item = (EnemyKey, &Enemy)> {
+    pub fn enemies(&self) -> impl ExactSizeIterator<Item = (EnemyKey, &Enemy)> {
         self.enemies.iter()
     }
 
