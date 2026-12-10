@@ -10,7 +10,7 @@ pub mod terrain;
 
 pub use coordinates::TilePosition;
 pub use enemy::{Enemy, Health, MovementSpeed};
-use entity::EnemyKey;
+pub use entity::EnemyKey;
 use map::Map;
 use slotmap::DenseSlotMap;
 use terrain::TerrainGrid;
