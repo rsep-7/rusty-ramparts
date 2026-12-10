@@ -80,7 +80,7 @@ pub fn draw(state: &AppState, frame_stats: &FrameStats) {
             let grid = world.terrain_grid();
             lines.push(format!("State: InGame ({:?})", session.state()));
             lines.push(format!("Map: {} x {} tiles", grid.width(), grid.height()));
-            lines.push(format!("Enemies: {}", world.enemies().count()));
+            lines.push(format!("Enemies: {}", world.enemies().len()));
         }
         AppState::Exiting => return,
     }
