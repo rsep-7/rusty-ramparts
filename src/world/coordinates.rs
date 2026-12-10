@@ -86,6 +86,14 @@ impl TilePosition {
             y: self.row as f32 + 0.5,
         })
     }
+
+    /// Returns the top-left corner in world coordinates.
+    pub fn top_left(&self) -> WorldPosition {
+        WorldPosition(Vec2 {
+            x: self.column as f32,
+            y: self.row as f32,
+        })
+    }
 }
 
 #[cfg(test)]

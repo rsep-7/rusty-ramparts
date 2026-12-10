@@ -1,7 +1,7 @@
 //! Coordinate transformations independent of window size and display scaling.
 
-use crate::world::WorldPosition;
 use crate::world::terrain::TerrainGrid;
+use crate::world::{TilePosition, WorldPosition};
 use macroquad::math::{Rect, Vec2, vec2};
 
 /// Edge length of a tile in 1x scale, in pixels.
@@ -20,27 +20,37 @@ impl CanvasPosition {
         Some(Self(Vec2 { x, y }))
     }
 
+    /// Returns the raw pixel coordinates.
     pub fn as_vec2(&self) -> Vec2 {
         self.0
     }
 }
 
-/// Maps world coordinates to canvas coordinates using a uniform scale in pixels
-/// per tile and a canvas-space origin. Does not check map or canvas bounds.
+/// Maps between world, tile and canvas coordinates for a grid scaled and centered in the canvas area.
 pub struct WorldTransform {
     origin: CanvasPosition,
     pixels_per_tile: f32,
+    columns: usize,
+    rows: usize,
 }
 
 impl WorldTransform {
     /// Returns `None` unless the scale is finite and strictly positive.
-    pub fn new(origin: CanvasPosition, pixels_per_tile: f32) -> Option<Self> {
+    /// `columns` and `rows` are the grid size used for bounds checks.
+    fn new(
+        origin: CanvasPosition,
+        pixels_per_tile: f32,
+        columns: usize,
+        rows: usize,
+    ) -> Option<Self> {
         if !pixels_per_tile.is_finite() || pixels_per_tile <= 0.0 {
             return None;
         }
         Some(Self {
             origin,
             pixels_per_tile,
+            columns,
+            rows,
         })
     }
 
@@ -51,38 +61,63 @@ impl WorldTransform {
         let origin = grid_origin(grid, area, pixels_per_tile);
         let origin = CanvasPosition::new(origin.x, origin.y)
             .expect("grid origin has to be finite for a finite area");
-        Self::new(origin, pixels_per_tile).expect("pixels_per_tile has to be finite and > 0.0")
+        Self::new(origin, pixels_per_tile, grid.width(), grid.height())
+            .expect("pixels_per_tile has to be finite and > 0.0")
     }
 
     /// Converts world units to virtual pixels, returning `None` for non-finite results.
-    pub fn world_to_canvas_position(&self, position: WorldPosition) -> Option<CanvasPosition> {
+    pub fn world_to_canvas(&self, position: WorldPosition) -> Option<CanvasPosition> {
         let result = self.origin.0 + (position.as_vec2() * self.pixels_per_tile);
         CanvasPosition::new(result.x, result.y)
     }
 
     /// Converts virtual pixels to world units, returning `None` for non-finite results.
-    pub fn canvas_to_world_position(&self, position: CanvasPosition) -> Option<WorldPosition> {
+    pub fn canvas_to_world(&self, position: CanvasPosition) -> Option<WorldPosition> {
         let result = (position.as_vec2() - self.origin.0) / self.pixels_per_tile;
         WorldPosition::new(result.x, result.y)
+    }
+
+    /// Returns the canvas position of the tile's top-left corner.
+    pub fn tile_to_canvas(&self, tile: TilePosition) -> Option<CanvasPosition> {
+        self.world_to_canvas(tile.top_left())
+    }
+
+    /// Returns the tile under the canvas position, or `None` if it lies outside the grid.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "will be used by mouse input (#48)")
+    )]
+    pub fn canvas_to_tile(&self, position: CanvasPosition) -> Option<TilePosition> {
+        let tile = self.canvas_to_world(position)?.to_tile_position()?;
+        if tile.column < self.columns && tile.row < self.rows {
+            Some(tile)
+        } else {
+            None
+        }
+    }
+
+    /// Returns the edge length of a tile in canvas pixels.
+    pub fn pixels_per_tile(&self) -> f32 {
+        self.pixels_per_tile
     }
 }
 
 /// Returns the largest tile size at which the grid fits into `area`.
 /// The result is always a whole multiple of [`TILE_SIZE`], and never smaller than [`TILE_SIZE`],
 /// even if the grid doesn't fit at 1x.
-pub(super) fn pixels_per_tile(grid: &TerrainGrid, area: Rect) -> f32 {
+fn pixels_per_tile(grid: &TerrainGrid, area: Rect) -> f32 {
     let scale_x = area.w / (grid.width() as f32 * TILE_SIZE);
     let scale_y = area.h / (grid.height() as f32 * TILE_SIZE);
     let scale = scale_x.min(scale_y).floor().max(1.0);
     scale * TILE_SIZE
 }
 
-/// Returns the position of the grid's top left corner,
+/// Returns the position of the grid's top-left corner,
 /// so that the grid is centered in `area`.
-pub(super) fn grid_origin(grid: &TerrainGrid, area: Rect, tile_size: f32) -> Vec2 {
+fn grid_origin(grid: &TerrainGrid, area: Rect, pixels_per_tile: f32) -> Vec2 {
     let grid_size = vec2(
-        grid.width() as f32 * tile_size,
-        grid.height() as f32 * tile_size,
+        grid.width() as f32 * pixels_per_tile,
+        grid.height() as f32 * pixels_per_tile,
     );
     area.center() - grid_size / 2.0
 }
@@ -100,7 +135,7 @@ mod tests {
     };
 
     fn transform(x: f32, y: f32, scale: f32) -> WorldTransform {
-        WorldTransform::new(CanvasPosition::new(x, y).unwrap(), scale).unwrap()
+        WorldTransform::new(CanvasPosition::new(x, y).unwrap(), scale, 32, 18).unwrap()
     }
 
     #[test]
@@ -115,7 +150,7 @@ mod tests {
     fn transform_rejects_invalid_scales() {
         let origin = CanvasPosition::new(0.0, 0.0).unwrap();
         for scale in [0.0, -0.0, -1.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-            assert!(WorldTransform::new(origin, scale).is_none());
+            assert!(WorldTransform::new(origin, scale, 32, 18).is_none());
         }
     }
 
@@ -129,7 +164,7 @@ mod tests {
         ] {
             let world = WorldPosition::new(x, y).unwrap();
             assert_eq!(
-                transform.world_to_canvas_position(world),
+                transform.world_to_canvas(world),
                 CanvasPosition::new(cx, cy)
             );
         }
@@ -145,10 +180,7 @@ mod tests {
         ] {
             let canvas = CanvasPosition::new(cx, cy).unwrap();
             assert_eq!(
-                transform
-                    .canvas_to_world_position(canvas)
-                    .unwrap()
-                    .as_vec2(),
+                transform.canvas_to_world(canvas).unwrap().as_vec2(),
                 Vec2::new(x, y)
             );
         }
@@ -159,8 +191,8 @@ mod tests {
         let transform = transform(127.3, 63.7, 23.5);
         for (x, y) in [(0.0, 0.0), (2.3, 1.7), (31.8, 17.1), (-0.3, 2.7)] {
             let world = WorldPosition::new(x, y).unwrap();
-            let canvas = transform.world_to_canvas_position(world).unwrap();
-            let restored = transform.canvas_to_world_position(canvas).unwrap();
+            let canvas = transform.world_to_canvas(world).unwrap();
+            let restored = transform.canvas_to_world(canvas).unwrap();
             assert!(restored.as_vec2().abs_diff_eq(world.as_vec2(), 1e-5));
         }
     }
@@ -170,20 +202,12 @@ mod tests {
         let world = WorldPosition::new(f32::MAX, 0.0).unwrap();
         let canvas = CanvasPosition::new(0.0, f32::MAX).unwrap();
 
-        assert!(
-            transform(0.0, 0.0, 2.0)
-                .world_to_canvas_position(world)
-                .is_none()
-        );
-        assert!(
-            transform(0.0, 0.0, 0.5)
-                .canvas_to_world_position(canvas)
-                .is_none()
-        );
+        assert!(transform(0.0, 0.0, 2.0).world_to_canvas(world).is_none());
+        assert!(transform(0.0, 0.0, 0.5).canvas_to_world(canvas).is_none());
     }
 
     #[test]
-    fn tile_size_picks_largest_fitting_scale() {
+    fn pixels_per_tile_picks_largest_fitting_scale() {
         assert_eq!(
             pixels_per_tile(&TerrainGrid::new(80, 36, Tile::Grass), MAP_AREA),
             16.0
@@ -199,7 +223,7 @@ mod tests {
     }
 
     #[test]
-    fn tile_size_never_drops_below_1x() {
+    fn pixels_per_tile_never_drops_below_1x() {
         let grid = TerrainGrid::new(200, 100, Tile::Grass);
         assert_eq!(pixels_per_tile(&grid, MAP_AREA), TILE_SIZE);
     }
@@ -212,28 +236,58 @@ mod tests {
 
     #[test]
     fn fit_scales_and_centers_grid_in_area() {
-        let grid = TerrainGrid::new(40, 18, Tile::Grass);
-        let area = Rect::new(0.0, 0.0, 1280.0, 576.0);
-        let transform = WorldTransform::fit(&grid, area);
-        assert_eq!(transform.origin.0, vec2(0.0, 0.0));
-        assert_eq!(transform.pixels_per_tile, 32.0);
+        for (columns, rows, area_x, area_y, origin_x, origin_y, scale) in [
+            (40, 18, 0.0, 0.0, 0.0, 0.0, 32.0),
+            (30, 18, 0.0, 0.0, 160.0, 0.0, 32.0),
+            (30, 36, 100.0, 0.0, 500.0, 0.0, 16.0),
+            (30, 36, 0.0, 100.0, 400.0, 100.0, 16.0),
+        ] {
+            let grid = TerrainGrid::new(columns, rows, Tile::Grass);
+            let area = Rect::new(area_x, area_y, MAP_AREA.w, MAP_AREA.h);
+            let transform = WorldTransform::fit(&grid, area);
+            assert_eq!(transform.origin.0, vec2(origin_x, origin_y));
+            assert_eq!(transform.pixels_per_tile, scale);
+        }
+    }
 
-        let grid = TerrainGrid::new(30, 18, Tile::Grass);
-        let area = Rect::new(0.0, 0.0, 1280.0, 576.0);
-        let transform = WorldTransform::fit(&grid, area);
-        assert_eq!(transform.origin.0, vec2(160.0, 0.0));
-        assert_eq!(transform.pixels_per_tile, 32.0);
+    #[test]
+    fn tile_to_canvas_returns_top_left_corner() {
+        let transform = transform(128.0, 0.0, 32.0);
+        for (column, row, cx, cy) in [
+            (0, 0, 128.0, 0.0),
+            (3, 2, 224.0, 64.0),
+            (31, 17, 1120.0, 544.0),
+        ] {
+            assert_eq!(
+                transform.tile_to_canvas(TilePosition { column, row }),
+                CanvasPosition::new(cx, cy)
+            );
+        }
+    }
 
-        let grid = TerrainGrid::new(30, 36, Tile::Grass);
-        let area = Rect::new(100.0, 0.0, 1280.0, 576.0);
-        let transform = WorldTransform::fit(&grid, area);
-        assert_eq!(transform.origin.0, vec2(500.0, 0.0));
-        assert_eq!(transform.pixels_per_tile, 16.0);
+    #[test]
+    fn canvas_to_tile_maps_positions_inside_grid() {
+        let transform = transform(128.0, 0.0, 32.0);
+        for (column, row, cx, cy) in [
+            (3, 2, 240.0, 80.0),
+            (3, 2, 224.0, 64.0),
+            (0, 0, 128.0, 0.0),
+            (31, 17, 1151.0, 575.0),
+        ] {
+            let canvas = CanvasPosition::new(cx, cy).unwrap();
+            assert_eq!(
+                transform.canvas_to_tile(canvas),
+                Some(TilePosition { column, row })
+            );
+        }
+    }
 
-        let grid = TerrainGrid::new(30, 36, Tile::Grass);
-        let area = Rect::new(0.0, 100.0, 1280.0, 576.0);
-        let transform = WorldTransform::fit(&grid, area);
-        assert_eq!(transform.origin.0, vec2(400.0, 100.0));
-        assert_eq!(transform.pixels_per_tile, 16.0);
+    #[test]
+    fn canvas_to_tile_rejects_positions_outside_grid() {
+        let transform = transform(128.0, 0.0, 32.0);
+        for (cx, cy) in [(127.0, 10.0), (200.0, -1.0), (1152.0, 10.0), (200.0, 576.0)] {
+            let canvas = CanvasPosition::new(cx, cy).unwrap();
+            assert_eq!(transform.canvas_to_tile(canvas), None);
+        }
     }
 }

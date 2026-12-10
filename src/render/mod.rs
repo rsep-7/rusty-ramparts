@@ -5,15 +5,16 @@ mod transformation;
 use crate::{
     app::{App, AppState},
     debug_overlay::{self, FrameStats},
-    render::transformation::{grid_origin, pixels_per_tile},
+    render::transformation::WorldTransform,
     session::{GameSession, SessionState},
-    world::TilePosition,
-    world::terrain::{TerrainGrid, Tile},
+    world::{
+        TilePosition,
+        terrain::{TerrainGrid, Tile},
+    },
 };
 use macroquad::prelude::*;
 
 /// Height of the HUD bar at the bottom of the screen, in pixels.
-/// A multiple of [`TILE_SIZE`], so that the map area stays tile-aligned.
 const HUD_HEIGHT: f32 = 144.0;
 
 /// Returns a placeholder color for the tile type, until the actual sprites are rendered.
@@ -99,16 +100,17 @@ fn draw_session(session: &GameSession) {
 
 /// Draws every tile of the grid, scaled to fit and centered in the map screen area.
 fn draw_grid(grid: &TerrainGrid) {
-    let area = map_area();
-    let tile_size = pixels_per_tile(grid, area);
-    let origin = grid_origin(grid, area, tile_size);
+    let transform = WorldTransform::fit(grid, map_area());
+    let size = transform.pixels_per_tile();
 
     for row in 0..grid.height() {
         for column in 0..grid.width() {
-            if let Some(&tile) = grid.get(TilePosition { column, row }) {
-                let x = origin.x + column as f32 * tile_size;
-                let y = origin.y + row as f32 * tile_size;
-                draw_rectangle(x, y, tile_size, tile_size, tile_color(tile));
+            let tile_position = TilePosition { column, row };
+            if let Some(&tile) = grid.get(tile_position)
+                && let Some(corner) = transform.tile_to_canvas(tile_position)
+            {
+                let corner = corner.as_vec2();
+                draw_rectangle(corner.x, corner.y, size, size, tile_color(tile));
             }
         }
     }
