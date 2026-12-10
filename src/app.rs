@@ -16,7 +16,7 @@ pub struct App {
 
 pub enum AppState {
     MainMenu,
-    InGame(GameSession),
+    InGame(Box<GameSession>),
     /// Terminal state in which no further actions are accepted.
     Exiting,
 }
@@ -56,7 +56,7 @@ impl App {
                 Action::StartGame => match Map::load(MAP_PATH) {
                     Ok(map) => {
                         let world = World::new(map);
-                        self.state = AppState::InGame(GameSession::new(world));
+                        self.state = AppState::InGame(Box::new(GameSession::new(world)));
                         ActionResult::Transitioned
                     }
                     Err(error) => {
@@ -166,7 +166,7 @@ mod tests {
     #[test]
     fn starting_again_creates_fresh_session() {
         use crate::world::{
-            Health, MovementSpeed, TilePosition,
+            Enemy, Health, MovementSpeed, TilePosition,
             terrain::{TerrainGrid, Tile},
         };
 
@@ -183,7 +183,7 @@ mod tests {
             )
             .unwrap();
         let mut app = App {
-            state: AppState::InGame(GameSession::new(world)),
+            state: AppState::InGame(Box::new(GameSession::new(world))),
             debug_overlay_visible: false,
         };
         assert_eq!(app.handle_action(Action::Pause), ActionResult::Transitioned);
@@ -202,7 +202,7 @@ mod tests {
         let AppState::InGame(session) = app.state() else {
             unreachable!("Expected an active game session");
         };
-        assert!(session.world().enemies().next().is_none());
+        assert!(session.world().entities().iter::<Enemy>().next().is_none());
     }
 
     #[test]
