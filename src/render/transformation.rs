@@ -56,6 +56,10 @@ impl WorldTransform {
 
     /// Creates a [`WorldTransform`] that scales `grid` to the largest multiple of
     /// [`TILE_SIZE`] fitting into `area` and centers it there.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the grid has zero columns and zero rows.
     pub fn fit(grid: &TerrainGrid, area: Rect) -> Self {
         let pixels_per_tile = pixels_per_tile(grid, area);
         let origin = grid_origin(grid, area, pixels_per_tile);
