@@ -1,3 +1,4 @@
+pub(super) mod barricade;
 pub(super) mod enemy;
 pub(super) mod entity;
 pub(super) mod id;
