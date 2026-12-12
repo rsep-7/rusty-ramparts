@@ -4,7 +4,9 @@ mod coordinates;
 mod entities;
 mod grid;
 pub mod map;
+mod occupancy;
 mod pathfinding;
+mod placement;
 pub mod terrain;
 
 pub use coordinates::TilePosition;
@@ -16,6 +18,8 @@ pub use entities::{
 };
 use map::Map;
 use terrain::TerrainGrid;
+
+use crate::world::{occupancy::OccupancyGrid, pathfinding::FlowField};
 
 /// Why an entity could not be created.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,14 +33,21 @@ pub enum SpawnError {
 pub struct World {
     map: Map,
     entities: EntityStore,
+    flow_field: FlowField,
+    occupancy: OccupancyGrid,
 }
 
 impl World {
     /// Creates a world from a validated map, with the flag as the enemies' destination.
     pub fn new(map: Map) -> Self {
+        let flow_field = FlowField::compute_from_terrain(map.grid(), map.flag())
+            .expect("Validated map must have a valid flow field towards the flag");
+        let occupancy = OccupancyGrid::new(map.grid());
         Self {
             map,
             entities: EntityStore::default(),
+            flow_field,
+            occupancy,
         }
     }
 
@@ -90,7 +101,7 @@ impl World {
         if !tile.is_walkable() {
             return Err(SpawnError::UnwalkableTile);
         }
-        if !self.map.flow_field().is_reachable(position) {
+        if !self.flow_field.is_reachable(position) {
             return Err(SpawnError::NoPathToDestination);
         }
 
@@ -99,25 +110,41 @@ impl World {
             .insert(Enemy::new(position, health, base_speed)))
     }
 
-    /// Creates a tower at an in-bounds tile without validating placement.
-    #[cfg_attr(not(test), expect(dead_code))]
-    pub fn create_tower(
-        &mut self,
-        position: TilePosition,
-        tower_type: TowerType,
-    ) -> Result<TowerKey, SpawnError> {
-        if self.map.grid().get(position).is_none() {
-            return Err(SpawnError::OutOfBounds);
+    /// Returns terrain traversal cost, treating occupied tiles as blocked.
+    fn movement_cost(&self, position: TilePosition) -> Option<u32> {
+        let tile = self.map.grid().get(position)?;
+        if self.occupancy.get(position).is_some() {
+            return None;
         }
+        tile.movement_cost()
+    }
 
-        Ok(self.entities.insert(Tower::new(position, tower_type)))
+    /// Computes navigation for the current occupancy and an optional hypothetical obstacle.
+    fn compute_flow_field(
+        &self,
+        additional_blocked_tile: Option<TilePosition>,
+    ) -> Option<FlowField> {
+        FlowField::compute(self.map.grid(), self.map.flag(), |position| {
+            if Some(position) == additional_blocked_tile {
+                return None;
+            }
+            self.movement_cost(position)
+        })
+    }
+
+    /// Installs a new flow field and revalidates existing enemy waypoints.
+    fn replace_flow_field(&mut self, new_flow_field: FlowField) {
+        self.flow_field = new_flow_field;
+        for (_, enemy) in self.entities.iter_mut::<Enemy>() {
+            enemy.revalidate_waypoint(&self.flow_field);
+        }
     }
 
     /// Removes dead enemies and advances movement by the given time in seconds.
     pub fn update(&mut self, tick_duration: f32) {
         self.entities.retain::<Enemy>(|_, enemy| enemy.is_alive());
         for (_, enemy) in self.entities.iter_mut::<Enemy>() {
-            enemy.follow_path(self.map.flow_field(), tick_duration, self.map.grid());
+            enemy.follow_path(&self.flow_field, tick_duration, self.map.grid());
         }
     }
 }
