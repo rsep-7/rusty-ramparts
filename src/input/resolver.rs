@@ -1,5 +1,5 @@
 use super::{
-    bindings::{Binding, Keybindings, Trigger},
+    bindings::{Binding, InputBindings, Trigger},
     context::Context,
     snapshot::InputSnapshot,
 };
@@ -17,14 +17,14 @@ fn is_triggered(binding: &Binding, snapshot: &InputSnapshot) -> bool {
 pub(super) fn resolve(
     snapshot: &InputSnapshot,
     contexts: &[Context],
-    keybindings: &Keybindings,
+    input_bindings: &InputBindings,
 ) -> Vec<Action> {
     let mut actions = vec![];
     let mut consumed = HashSet::new();
 
     for context in contexts {
         let start = actions.len();
-        for binding in keybindings.bindings_for(*context) {
+        for binding in input_bindings.bindings_for(*context) {
             if is_triggered(binding, snapshot) && consumed.insert(binding.input) {
                 actions.push(binding.action);
             }
@@ -38,10 +38,16 @@ pub(super) fn resolve(
 mod tests {
     use super::*;
     use crate::input::snapshot::PhysicalInput;
-    use macroquad::input::KeyCode;
+    use macroquad::{
+        input::{KeyCode, MouseButton},
+        math::Vec2,
+    };
 
     fn snapshot(keys: &[KeyCode]) -> InputSnapshot {
-        InputSnapshot::new(keys.iter().copied().map(PhysicalInput::Keyboard).collect())
+        InputSnapshot::new(
+            keys.iter().copied().map(PhysicalInput::Keyboard).collect(),
+            Vec2::ZERO,
+        )
     }
 
     struct TestCase {
@@ -162,7 +168,7 @@ mod tests {
             },
         ];
 
-        let keybindings = Keybindings::default();
+        let keybindings = InputBindings::default();
 
         for case in cases {
             let actions = resolve(&snapshot(case.keys), case.contexts, &keybindings);
@@ -178,7 +184,7 @@ mod tests {
 
     #[test]
     fn consumption_does_not_persist_between_frames() {
-        let keybindings = Keybindings::default();
+        let keybindings = InputBindings::default();
         let contexts = [Context::Playing];
         let input = snapshot(&[KeyCode::Escape]);
 
@@ -188,5 +194,17 @@ mod tests {
                 vec![Action::Pause],
             );
         }
+    }
+
+    #[test]
+    fn mouse_click_resolves_to_bound_action() {
+        let pressed = HashSet::from([PhysicalInput::Mouse(MouseButton::Left)]);
+        let snapshot = InputSnapshot::new(pressed, Vec2::ZERO);
+        let contexts = &[Context::MainMenu, Context::Global];
+        let input_bindings = InputBindings::default();
+        assert_eq!(
+            resolve(&snapshot, contexts, &input_bindings),
+            vec![Action::StartGame]
+        );
     }
 }

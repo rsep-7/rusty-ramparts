@@ -1,6 +1,7 @@
 use super::context::Context;
 use super::snapshot::PhysicalInput;
 use crate::action::Action;
+use macroquad::input::MouseButton;
 use macroquad::prelude::KeyCode;
 use std::collections::HashMap;
 
@@ -27,11 +28,11 @@ impl Binding {
 }
 
 /// Bindings grouped by input context.
-pub struct Keybindings {
+pub struct InputBindings {
     maps: HashMap<Context, Vec<Binding>>,
 }
 
-impl Default for Keybindings {
+impl Default for InputBindings {
     fn default() -> Self {
         let defaults = [
             (
@@ -39,6 +40,7 @@ impl Default for Keybindings {
                 vec![
                     Binding::pressed(PhysicalInput::Keyboard(KeyCode::Escape), Action::QuitGame),
                     Binding::pressed(PhysicalInput::Keyboard(KeyCode::Key1), Action::StartGame),
+                    Binding::pressed(PhysicalInput::Mouse(MouseButton::Left), Action::StartGame),
                 ],
             ),
             (
@@ -76,7 +78,7 @@ impl Default for Keybindings {
     }
 }
 
-impl Keybindings {
+impl InputBindings {
     pub(super) fn bindings_for(&self, context: Context) -> &[Binding] {
         match self.maps.get(&context) {
             Some(bindings) => bindings.as_slice(),

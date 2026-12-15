@@ -5,7 +5,7 @@ mod transformation;
 use crate::{
     app::{App, AppState},
     debug_overlay::{self, FrameStats},
-    render::transformation::WorldTransform,
+    render::transformation::{CanvasPosition, WorldTransform},
     session::{GameSession, SessionState},
     world::{
         TilePosition,
@@ -16,6 +16,11 @@ use macroquad::prelude::*;
 
 /// Height of the HUD bar at the bottom of the screen, in pixels.
 const HUD_HEIGHT: f32 = 144.0;
+
+/// Fill color for the hovered tile highlight.
+const HOVER_FILL: Color = Color::new(1.0, 1.0, 1.0, 0.2);
+/// Outline color for the hovered tile highlight.
+const HOVER_OUTLINE: Color = Color::new(1.0, 1.0, 1.0, 0.8);
 
 /// Returns a placeholder color for the tile type, until the actual sprites are rendered.
 fn tile_color(tile: Tile) -> Color {
@@ -32,6 +37,11 @@ fn map_area() -> Rect {
     Rect::new(0.0, 0.0, screen_width(), screen_height() - HUD_HEIGHT)
 }
 
+/// Returns the `WorldTransform` that is used to draw the grid and map area.
+fn world_transform(grid: &TerrainGrid) -> WorldTransform {
+    WorldTransform::fit(grid, map_area())
+}
+
 /// Returns the screen area that is reserved for the HUD.
 fn hud_area() -> Rect {
     Rect::new(
@@ -45,10 +55,10 @@ fn hud_area() -> Rect {
 /// Renders the current application state without modifying gameplay data.
 ///
 /// Does nothing when the application is exiting.
-pub fn draw(app: &App, frame_stats: &FrameStats) {
+pub fn draw(app: &App, frame_stats: &FrameStats, cursor: Vec2) {
     match app.state() {
         AppState::MainMenu => draw_main_menu(),
-        AppState::InGame(session) => draw_session(session),
+        AppState::InGame(session) => draw_session(session, cursor),
         AppState::Exiting => return,
     }
     if app.is_debug_overlay_visible() {
@@ -61,13 +71,18 @@ fn draw_main_menu() {
     draw_text("MAIN MENU", 20.0, 40.0, 40.0, WHITE);
     draw_text("[Esc] close window", 20.0, 60.0, 20.0, WHITE);
     draw_text("[1] start game", 20.0, 80.0, 20.0, WHITE);
+    draw_text("[LeftClick] start game", 20.0, 100.0, 20.0, WHITE);
 }
 
-fn draw_session(session: &GameSession) {
+fn draw_session(session: &GameSession, cursor: Vec2) {
+    let grid = session.world().terrain_grid();
+    let transform = world_transform(grid);
+
     match session.state() {
         SessionState::Playing => {
             clear_background(BLACK);
-            draw_grid(session.world().terrain_grid());
+            draw_grid(grid, &transform);
+            draw_hovered_tile(cursor, &transform);
             let hud = hud_area();
             draw_rectangle(hud.x, hud.y, hud.w, hud.h, GRAY);
             draw_text("PLAYING", 20.0, 40.0, 40.0, WHITE);
@@ -76,7 +91,7 @@ fn draw_session(session: &GameSession) {
         }
         SessionState::Paused => {
             clear_background(BLACK);
-            draw_grid(session.world().terrain_grid());
+            draw_grid(grid, &transform);
             let hud = hud_area();
             draw_rectangle(hud.x, hud.y, hud.w, hud.h, GRAY);
             draw_rectangle(
@@ -99,8 +114,7 @@ fn draw_session(session: &GameSession) {
 }
 
 /// Draws every tile of the grid, scaled to fit and centered in the map screen area.
-fn draw_grid(grid: &TerrainGrid) {
-    let transform = WorldTransform::fit(grid, map_area());
+fn draw_grid(grid: &TerrainGrid, transform: &WorldTransform) {
     let size = transform.pixels_per_tile();
 
     for row in 0..grid.height() {
@@ -113,5 +127,19 @@ fn draw_grid(grid: &TerrainGrid) {
                 draw_rectangle(corner.x, corner.y, size, size, tile_color(tile));
             }
         }
+    }
+}
+
+/// Highlights the tile beneath the cursor.
+fn draw_hovered_tile(cursor: Vec2, transform: &WorldTransform) {
+    let size = transform.pixels_per_tile();
+
+    if let Some(cursor_canvas) = CanvasPosition::new(cursor.x, cursor.y)
+        && let Some(cursor_tile) = transform.canvas_to_tile(cursor_canvas)
+        && let Some(cursor_canvas_corner) = transform.tile_to_canvas(cursor_tile)
+    {
+        let corner = cursor_canvas_corner.as_vec2();
+        draw_rectangle(corner.x, corner.y, size, size, HOVER_FILL);
+        draw_rectangle_lines(corner.x, corner.y, size, size, 1.0, HOVER_OUTLINE);
     }
 }
