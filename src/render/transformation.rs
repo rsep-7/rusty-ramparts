@@ -87,10 +87,6 @@ impl WorldTransform {
     }
 
     /// Returns the tile under the canvas position, or `None` if it lies outside the grid.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "will be used by mouse input (#48)")
-    )]
     pub fn canvas_to_tile(&self, position: CanvasPosition) -> Option<TilePosition> {
         let tile = self.canvas_to_world(position)?.to_tile_position()?;
         if tile.column < self.columns && tile.row < self.rows {
