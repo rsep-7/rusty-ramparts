@@ -10,7 +10,7 @@ mod render;
 mod session;
 mod world;
 
-use crate::input::{Keybindings, process_input};
+use crate::input::{InputBindings, process_input};
 use macroquad::prelude::*;
 
 use crate::app::App;
@@ -45,15 +45,15 @@ fn window_conf() -> Conf {
 async fn main() {
     let mut app = App::new();
     let mut accumulator: f32 = 0.0;
-    let keybindings = Keybindings::default();
+    let input_bindings = InputBindings::default();
     let mut frame_stats = FrameStats::new();
 
     // Handle input, run app logic in fixed ticks and draw.
     // Logic runs at a fixed tick rate, independent of the display refresh rate.
     while app.is_running() {
         // 1. Input
-        let actions = process_input(app.state(), &keybindings);
-        app.handle_actions(actions);
+        let input = process_input(app.state(), &input_bindings);
+        app.handle_actions(input.actions);
 
         if !app.is_running() {
             break;
@@ -68,7 +68,7 @@ async fn main() {
 
         // 3. Draw
         frame_stats.record(get_frame_time());
-        draw(&app, &frame_stats);
+        draw(&app, &frame_stats, input.cursor);
 
         next_frame().await
     }

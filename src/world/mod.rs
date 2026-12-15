@@ -9,7 +9,7 @@ mod pathfinding;
 mod placement;
 pub mod terrain;
 
-pub use coordinates::TilePosition;
+pub use coordinates::{TilePosition, WorldPosition};
 pub use entities::{
     enemy::{Enemy, Health, MovementSpeed},
     id::{EnemyKey, TowerKey},
