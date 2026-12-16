@@ -67,6 +67,13 @@ impl Tile {
     pub fn can_build_tower(self) -> bool {
         self.properties().tower_buildable
     }
+
+    /// Converts terrain speed into an integer traversal cost; blocked tiles have no cost.
+    pub fn movement_cost(self) -> Option<u32> {
+        self.properties()
+            .speed_multiplier
+            .map(|multiplier| (100.0 / multiplier).round() as u32)
+    }
 }
 
 /// A rectangular map of tiles.

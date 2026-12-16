@@ -1,8 +1,4 @@
-use crate::world::{
-    coordinates::TilePosition,
-    grid::Grid,
-    terrain::{TerrainGrid, Tile},
-};
+use crate::world::{coordinates::TilePosition, grid::Grid, terrain::TerrainGrid};
 use std::{cmp::Reverse, collections::BinaryHeap};
 
 /// Navigation state of a single cell.
@@ -21,11 +17,13 @@ pub(in crate::world) struct FlowField {
 
 impl FlowField {
     /// Initializes a field with only the destination marked reachable.
-    fn new(terrain_grid: &TerrainGrid, destination: TilePosition) -> Option<Self> {
-        let destination_tile = terrain_grid.get(destination)?;
-        if !destination_tile.is_walkable() {
-            return None;
-        }
+    fn new(
+        terrain_grid: &TerrainGrid,
+        destination: TilePosition,
+        movement_cost: &impl Fn(TilePosition) -> Option<u32>,
+    ) -> Option<Self> {
+        terrain_grid.get(destination)?;
+        movement_cost(destination)?;
 
         let mut grid = Grid::new(
             terrain_grid.width(),
@@ -37,12 +35,13 @@ impl FlowField {
         Some(Self { grid })
     }
 
-    /// Computes cheapest routes to the destination, if possible.
+    /// Computes cheapest routes using the supplied traversal costs (`None` blocks a tile).
     pub(in crate::world) fn compute(
         terrain_grid: &TerrainGrid,
         destination: TilePosition,
+        movement_cost: impl Fn(TilePosition) -> Option<u32>,
     ) -> Option<Self> {
-        let mut flow_field = Self::new(terrain_grid, destination)?;
+        let mut flow_field = Self::new(terrain_grid, destination, &movement_cost)?;
         let mut costs = Grid::new(terrain_grid.width(), terrain_grid.height(), u32::MAX);
         let mut queue = BinaryHeap::new();
 
@@ -58,7 +57,7 @@ impl FlowField {
 
             for neighbour in terrain_grid.neighbours(position) {
                 // Reverse traversal charges the tile being left in the forward direction.
-                let Some(step_cost) = Self::movement_cost(terrain_grid[neighbour]) else {
+                let Some(step_cost) = movement_cost(neighbour) else {
                     continue;
                 };
 
@@ -74,11 +73,15 @@ impl FlowField {
         Some(flow_field)
     }
 
-    /// Converts terrain speed into an integer traversal cost; blocked tiles have no cost.
-    fn movement_cost(tile: Tile) -> Option<u32> {
-        tile.properties()
-            .speed_multiplier
-            .map(|multiplier| (100.0 / multiplier).round() as u32)
+    /// Computes routes using terrain costs alone.
+    pub fn compute_from_terrain(
+        terrain_grid: &TerrainGrid,
+        destination: TilePosition,
+    ) -> Option<Self> {
+        Self::compute(terrain_grid, destination, |position| {
+            let tile = terrain_grid.get(position)?;
+            tile.movement_cost()
+        })
     }
 
     pub(in crate::world) fn get(&self, position: TilePosition) -> Option<FlowCell> {

@@ -117,6 +117,23 @@ impl Enemy {
         }
     }
 
+    /// Keeps reachable waypoints; otherwise redirects the enemy to its current tile center.
+    pub(in crate::world) fn revalidate_waypoint(&mut self, flow_field: &FlowField) {
+        let Some(waypoint) = self.waypoint else {
+            return;
+        };
+
+        if flow_field.is_reachable(waypoint) {
+            return;
+        }
+
+        let tile_position = self
+            .position
+            .to_tile_position()
+            .expect("Enemy position must be convertible to a tile position");
+        self.waypoint = Some(tile_position);
+    }
+
     /// Splits movement at tile boundaries so each segment uses its own terrain speed.
     fn next_movement_segment(
         &self,

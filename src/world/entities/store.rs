@@ -1,8 +1,9 @@
 use crate::world::{
     Enemy,
     entities::{
+        barricade::Barricade,
         entity::Entity,
-        id::{EnemyKey, EntityKey, TowerKey},
+        id::{BarricadeKey, EnemyKey, EntityKey, TowerKey},
         tower::Tower,
     },
 };
@@ -13,6 +14,7 @@ use slotmap::DenseSlotMap;
 pub struct EntityStore {
     pub(super) enemies: DenseSlotMap<EnemyKey, Enemy>,
     pub(super) towers: DenseSlotMap<TowerKey, Tower>,
+    pub(super) barricades: DenseSlotMap<BarricadeKey, Barricade>,
 }
 
 impl EntityStore {
