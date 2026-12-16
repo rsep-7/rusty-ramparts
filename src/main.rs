@@ -15,7 +15,7 @@ use macroquad::prelude::*;
 
 use crate::app::App;
 use crate::debug_overlay::FrameStats;
-use crate::render::draw;
+use crate::render::{Assets, draw};
 
 /// Duration of one simulation tick, in seconds.
 const TICK_DURATION: f32 = 1.0 / 60.0;
@@ -43,6 +43,13 @@ fn window_conf() -> Conf {
 /// rendering.
 #[macroquad::main(window_conf)]
 async fn main() {
+    let assets = match Assets::load() {
+        Ok(assets) => assets,
+        Err(error) => {
+            eprintln!("Failed to load assets: {error}");
+            std::process::exit(1);
+        }
+    };
     let mut app = App::new();
     let mut accumulator: f32 = 0.0;
     let input_bindings = InputBindings::default();
@@ -68,7 +75,7 @@ async fn main() {
 
         // 3. Draw
         frame_stats.record(get_frame_time());
-        draw(&app, &frame_stats, input.cursor);
+        draw(&app, &assets, &frame_stats, input.cursor);
 
         next_frame().await
     }
