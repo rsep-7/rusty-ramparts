@@ -8,7 +8,7 @@ use crate::{
     render::transformation::{CanvasPosition, WorldTransform},
     session::{GameSession, SessionState},
     world::{
-        TilePosition,
+        TilePosition, World,
         terrain::{TerrainGrid, Tile},
     },
 };
@@ -21,6 +21,11 @@ const HUD_HEIGHT: f32 = 144.0;
 const HOVER_FILL: Color = Color::new(1.0, 1.0, 1.0, 0.2);
 /// Outline color for the hovered tile highlight.
 const HOVER_OUTLINE: Color = Color::new(1.0, 1.0, 1.0, 0.8);
+
+/// Placeholder color for enemies.
+const ENEMY_COLOR: Color = RED;
+/// Enemy radius as a fraction of the tile size.
+const ENEMY_RADIUS_FACTOR: f32 = 0.3;
 
 /// Returns a placeholder color for the tile type, until the actual sprites are rendered.
 fn tile_color(tile: Tile) -> Color {
@@ -77,11 +82,14 @@ fn draw_main_menu() {
 fn draw_session(session: &GameSession, cursor: Vec2) {
     let grid = session.world().terrain_grid();
     let transform = world_transform(grid);
+    let world = session.world();
+    let grid = world.terrain_grid();
 
     match session.state() {
         SessionState::Playing => {
             clear_background(BLACK);
             draw_grid(grid, &transform);
+            draw_enemies(world, &transform);
             draw_hovered_tile(cursor, &transform);
             let hud = hud_area();
             draw_rectangle(hud.x, hud.y, hud.w, hud.h, GRAY);
@@ -92,6 +100,7 @@ fn draw_session(session: &GameSession, cursor: Vec2) {
         SessionState::Paused => {
             clear_background(BLACK);
             draw_grid(grid, &transform);
+            draw_enemies(world, &transform);
             let hud = hud_area();
             draw_rectangle(hud.x, hud.y, hud.w, hud.h, GRAY);
             draw_rectangle(
@@ -126,6 +135,18 @@ fn draw_grid(grid: &TerrainGrid, transform: &WorldTransform) {
                 let corner = corner.as_vec2();
                 draw_rectangle(corner.x, corner.y, size, size, tile_color(tile));
             }
+        }
+    }
+}
+
+/// Draws every active enemy as a placeholder circle at its current position.
+fn draw_enemies(world: &World, transform: &WorldTransform) {
+    let radius = transform.pixels_per_tile() * ENEMY_RADIUS_FACTOR;
+
+    for (_, enemy) in world.enemies() {
+        if let Some(center) = transform.world_to_canvas(enemy.position()) {
+            let center = center.as_vec2();
+            draw_circle(center.x, center.y, radius, ENEMY_COLOR);
         }
     }
 }
