@@ -1,6 +1,9 @@
 //! Renders the current state using Macroquad without modifying it and resolves what lies beneath the cursor.
 
+mod assets;
 mod transformation;
+
+pub use assets::Assets;
 
 use crate::{
     app::{App, AppState},
@@ -132,7 +135,13 @@ fn placement_error_message(error: PlacementError) -> &'static str {
 /// Renders the current application state without modifying gameplay data.
 ///
 /// Does nothing when the application is exiting.
-pub fn draw(app: &App, frame_stats: &FrameStats, cursor: Vec2) {
+pub fn draw(
+    app: &App,
+    // Used by textured map rendering.
+    #[expect(unused_variables)] assets: &Assets,
+    frame_stats: &FrameStats,
+    cursor: Vec2,
+) {
     set_camera(&new_camera());
     match app.state() {
         AppState::MainMenu => draw_main_menu(),

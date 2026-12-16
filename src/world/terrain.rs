@@ -7,7 +7,7 @@ use super::grid::Grid;
 // Preserve the existing terrain-grid coordinate and error types.
 
 /// The terrain type of a single grid tile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tile {
     Grass,
     Rock,
@@ -27,6 +27,9 @@ pub struct TileProperties {
 }
 
 impl Tile {
+    /// Every tile type.
+    pub const ALL: [Self; 4] = [Self::Grass, Self::Rock, Self::Swamp, Self::Water];
+
     /// Returns the gameplay properties of this tile type.
     pub fn properties(self) -> TileProperties {
         match self {
