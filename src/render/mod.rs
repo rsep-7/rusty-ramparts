@@ -83,7 +83,6 @@ fn draw_session(session: &GameSession, cursor: Vec2) {
     let grid = session.world().terrain_grid();
     let transform = world_transform(grid);
     let world = session.world();
-    let grid = world.terrain_grid();
 
     match session.state() {
         SessionState::Playing => {
