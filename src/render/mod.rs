@@ -75,11 +75,14 @@ fn draw_main_menu() {
 }
 
 fn draw_session(session: &GameSession, cursor: Vec2) {
+    let grid = session.world().terrain_grid();
+    let transform = world_transform(grid);
+
     match session.state() {
         SessionState::Playing => {
             clear_background(BLACK);
-            draw_grid(session.world().terrain_grid());
-            draw_hovered_tile(session.world().terrain_grid(), cursor);
+            draw_grid(grid, &transform);
+            draw_hovered_tile(cursor, &transform);
             let hud = hud_area();
             draw_rectangle(hud.x, hud.y, hud.w, hud.h, GRAY);
             draw_text("PLAYING", 20.0, 40.0, 40.0, WHITE);
@@ -88,7 +91,7 @@ fn draw_session(session: &GameSession, cursor: Vec2) {
         }
         SessionState::Paused => {
             clear_background(BLACK);
-            draw_grid(session.world().terrain_grid());
+            draw_grid(grid, &transform);
             let hud = hud_area();
             draw_rectangle(hud.x, hud.y, hud.w, hud.h, GRAY);
             draw_rectangle(
@@ -111,8 +114,7 @@ fn draw_session(session: &GameSession, cursor: Vec2) {
 }
 
 /// Draws every tile of the grid, scaled to fit and centered in the map screen area.
-fn draw_grid(grid: &TerrainGrid) {
-    let transform = world_transform(grid);
+fn draw_grid(grid: &TerrainGrid, transform: &WorldTransform) {
     let size = transform.pixels_per_tile();
 
     for row in 0..grid.height() {
@@ -129,8 +131,7 @@ fn draw_grid(grid: &TerrainGrid) {
 }
 
 /// Highlights the tile beneath the cursor.
-fn draw_hovered_tile(grid: &TerrainGrid, cursor: Vec2) {
-    let transform = world_transform(grid);
+fn draw_hovered_tile(cursor: Vec2, transform: &WorldTransform) {
     let size = transform.pixels_per_tile();
 
     if let Some(cursor_canvas) = CanvasPosition::new(cursor.x, cursor.y)

@@ -26,7 +26,7 @@ impl EntityStore {
 
     /// Returns a mutable reference to the entity, or `None` if the key is no longer valid.
     #[cfg_attr(not(test), expect(dead_code))]
-    pub fn get_mut<K: EntityKey>(&mut self, key: K) -> Option<&mut K::Entity> {
+    pub(in crate::world) fn get_mut<K: EntityKey>(&mut self, key: K) -> Option<&mut K::Entity> {
         K::Entity::storage_mut(self).get_mut(key)
     }
 
@@ -51,7 +51,9 @@ impl EntityStore {
     }
 
     /// Mutably iterates over entities of type `E` and their keys, in unspecified order.
-    pub fn iter_mut<E: Entity>(&mut self) -> impl ExactSizeIterator<Item = (E::Key, &mut E)> {
+    pub(in crate::world) fn iter_mut<E: Entity>(
+        &mut self,
+    ) -> impl ExactSizeIterator<Item = (E::Key, &mut E)> {
         E::storage_mut(self).iter_mut()
     }
 }
