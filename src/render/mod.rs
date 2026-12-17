@@ -8,7 +8,7 @@ use crate::{
     render::transformation::{CanvasPosition, WorldTransform},
     session::{GameSession, SessionState},
     world::{
-        TilePosition, World,
+        Enemy, TilePosition, World,
         terrain::{TerrainGrid, Tile},
     },
 };
@@ -142,7 +142,7 @@ fn draw_grid(grid: &TerrainGrid, transform: &WorldTransform) {
 fn draw_enemies(world: &World, transform: &WorldTransform) {
     let radius = transform.pixels_per_tile() * ENEMY_RADIUS_FACTOR;
 
-    for (_, enemy) in world.enemies() {
+    for (_, enemy) in world.entities().iter::<Enemy>() {
         if let Some(center) = transform.world_to_canvas(enemy.position()) {
             let center = center.as_vec2();
             draw_circle(center.x, center.y, radius, ENEMY_COLOR);
