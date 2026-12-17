@@ -43,8 +43,6 @@ impl Enemy {
         }
     }
 
-    // Used by enemy rendering.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn position(&self) -> WorldPosition {
         self.position
     }
