@@ -1,6 +1,7 @@
 //! Owns the gameplay state and advances its simulation.
 
 mod coordinates;
+mod economy;
 mod entities;
 mod grid;
 pub mod map;
@@ -10,6 +11,7 @@ mod placement;
 pub mod terrain;
 
 pub use coordinates::{TilePosition, WorldPosition};
+use economy::{GoldStash, STARTING_GOLD};
 pub use entities::{
     enemy::{Enemy, Health, MovementSpeed},
     id::{EnemyKey, TowerKey},
@@ -35,6 +37,7 @@ pub struct World {
     entities: EntityStore,
     flow_field: FlowField,
     occupancy: OccupancyGrid,
+    gold_stash: GoldStash,
 }
 
 impl World {
@@ -48,12 +51,19 @@ impl World {
             entities: EntityStore::default(),
             flow_field,
             occupancy,
+            gold_stash: GoldStash::new(STARTING_GOLD),
         }
     }
 
     /// Returns the entity store.
     pub fn entities(&self) -> &EntityStore {
         &self.entities
+    }
+
+    /// Returns the gold stash.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub fn gold_stash(&self) -> &GoldStash {
+        &self.gold_stash
     }
 
     #[cfg(test)]
