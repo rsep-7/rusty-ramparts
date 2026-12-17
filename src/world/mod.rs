@@ -1,21 +1,27 @@
 //! Owns the gameplay state and advances its simulation.
 
 mod coordinates;
-mod enemy;
-mod entity;
+mod entities;
 mod grid;
 pub mod map;
+mod occupancy;
 mod pathfinding;
+mod placement;
 pub mod terrain;
 
 pub use coordinates::{TilePosition, WorldPosition};
-pub use enemy::{Enemy, Health, MovementSpeed};
-pub use entity::EnemyKey;
+pub use entities::{
+    enemy::{Enemy, Health, MovementSpeed},
+    id::{EnemyKey, TowerKey},
+    store::EntityStore,
+    tower::{Tower, TowerType},
+};
 use map::Map;
-use slotmap::DenseSlotMap;
 use terrain::TerrainGrid;
 
-/// Why an enemy could not be spawned.
+use crate::world::{occupancy::OccupancyGrid, pathfinding::FlowField};
+
+/// Why an entity could not be created.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpawnError {
     OutOfBounds,
@@ -23,19 +29,36 @@ pub enum SpawnError {
     NoPathToDestination,
 }
 
-/// Owns the map, its navigation data and active enemies.
+/// Owns the map, its navigation data and active entities.
 pub struct World {
     map: Map,
-    enemies: DenseSlotMap<EnemyKey, Enemy>,
+    entities: EntityStore,
+    flow_field: FlowField,
+    occupancy: OccupancyGrid,
 }
 
 impl World {
     /// Creates a world from a validated map, with the flag as the enemies' destination.
     pub fn new(map: Map) -> Self {
+        let flow_field = FlowField::compute_from_terrain(map.grid(), map.flag())
+            .expect("Validated map must have a valid flow field towards the flag");
+        let occupancy = OccupancyGrid::new(map.grid());
         Self {
             map,
-            enemies: DenseSlotMap::with_key(),
+            entities: EntityStore::default(),
+            flow_field,
+            occupancy,
         }
+    }
+
+    /// Returns the entity store.
+    pub fn entities(&self) -> &EntityStore {
+        &self.entities
+    }
+
+    #[cfg(test)]
+    fn entities_mut(&mut self) -> &mut EntityStore {
+        &mut self.entities
     }
 
     /// Creates a world with the portal on the flag, for tests that spawn enemies directly.
@@ -78,37 +101,50 @@ impl World {
         if !tile.is_walkable() {
             return Err(SpawnError::UnwalkableTile);
         }
-        if !self.map.flow_field().is_reachable(position) {
+        if !self.flow_field.is_reachable(position) {
             return Err(SpawnError::NoPathToDestination);
         }
 
         Ok(self
-            .enemies
+            .entities
             .insert(Enemy::new(position, health, base_speed)))
     }
 
-    /// Iterates over active enemies and their keys, in unspecified order.
-    pub fn enemies(&self) -> impl ExactSizeIterator<Item = (EnemyKey, &Enemy)> {
-        self.enemies.iter()
+    /// Returns terrain traversal cost, treating occupied tiles as blocked.
+    fn movement_cost(&self, position: TilePosition) -> Option<u32> {
+        let tile = self.map.grid().get(position)?;
+        if self.occupancy.get(position).is_some() {
+            return None;
+        }
+        tile.movement_cost()
     }
 
-    /// Returns the enemy for a key from this world, or `None` if it is no longer valid.
-    #[cfg_attr(not(test), expect(dead_code))]
-    pub fn enemy(&self, key: EnemyKey) -> Option<&Enemy> {
-        self.enemies.get(key)
+    /// Computes navigation for the current occupancy and an optional hypothetical obstacle.
+    fn compute_flow_field(
+        &self,
+        additional_blocked_tile: Option<TilePosition>,
+    ) -> Option<FlowField> {
+        FlowField::compute(self.map.grid(), self.map.flag(), |position| {
+            if Some(position) == additional_blocked_tile {
+                return None;
+            }
+            self.movement_cost(position)
+        })
     }
 
-    /// Returns a mutable reference to the enemy, or `None` if the key is no longer valid.
-    #[cfg_attr(not(test), expect(dead_code))]
-    pub fn enemy_mut(&mut self, key: EnemyKey) -> Option<&mut Enemy> {
-        self.enemies.get_mut(key)
+    /// Installs a new flow field and revalidates existing enemy waypoints.
+    fn replace_flow_field(&mut self, new_flow_field: FlowField) {
+        self.flow_field = new_flow_field;
+        for (_, enemy) in self.entities.iter_mut::<Enemy>() {
+            enemy.revalidate_waypoint(&self.flow_field);
+        }
     }
 
     /// Removes dead enemies and advances movement by the given time in seconds.
     pub fn update(&mut self, tick_duration: f32) {
-        self.enemies.retain(|_, enemy| enemy.is_alive());
-        for enemy in self.enemies.values_mut() {
-            enemy.follow_path(self.map.flow_field(), tick_duration, self.map.grid());
+        self.entities.retain::<Enemy>(|_, enemy| enemy.is_alive());
+        for (_, enemy) in self.entities.iter_mut::<Enemy>() {
+            enemy.follow_path(&self.flow_field, tick_duration, self.map.grid());
         }
     }
 }

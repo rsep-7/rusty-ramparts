@@ -66,7 +66,6 @@ pub struct Map {
     grid: TerrainGrid,
     portal: TilePosition,
     flag: TilePosition,
-    flow_field: FlowField,
 }
 
 impl Map {
@@ -94,15 +93,10 @@ impl Map {
                 Some(_) => {}
             }
         }
-        let flow_field = FlowField::compute(&grid, flag)
+        FlowField::compute_from_terrain(&grid, flag)
             .filter(|field| field.is_reachable(portal))
             .ok_or(MapErrorKind::FlagUnreachable)?;
-        Ok(Self {
-            grid,
-            portal,
-            flag,
-            flow_field,
-        })
+        Ok(Self { grid, portal, flag })
     }
 
     /// Parses and validates a map from text.
@@ -146,13 +140,8 @@ impl Map {
         self.portal
     }
 
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn flag(&self) -> TilePosition {
         self.flag
-    }
-
-    pub(super) fn flow_field(&self) -> &FlowField {
-        &self.flow_field
     }
 }
 

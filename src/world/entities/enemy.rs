@@ -1,6 +1,9 @@
-use super::{
+use slotmap::DenseSlotMap;
+
+use crate::world::{
     TilePosition,
     coordinates::WorldPosition,
+    entities::{entity::Entity, id::EnemyKey, store::EntityStore},
     pathfinding::{FlowCell, FlowField},
     terrain::TerrainGrid,
 };
@@ -13,9 +16,25 @@ pub struct Enemy {
     waypoint: Option<TilePosition>,
 }
 
+impl Entity for Enemy {
+    type Key = EnemyKey;
+
+    fn storage(store: &EntityStore) -> &DenseSlotMap<Self::Key, Self> {
+        &store.enemies
+    }
+
+    fn storage_mut(store: &mut EntityStore) -> &mut DenseSlotMap<Self::Key, Self> {
+        &mut store.enemies
+    }
+}
+
 impl Enemy {
     /// Creates an enemy at the center of the spawn tile.
-    pub(super) fn new(position: TilePosition, health: Health, base_speed: MovementSpeed) -> Self {
+    pub(in crate::world) fn new(
+        position: TilePosition,
+        health: Health,
+        base_speed: MovementSpeed,
+    ) -> Self {
         Self {
             position: position.center(),
             health,
@@ -30,10 +49,10 @@ impl Enemy {
 
     // Used by combat once it is integrated.
     #[cfg_attr(not(test), expect(dead_code))]
-    pub(super) fn take_damage(&mut self, damage: u32) {
+    pub(in crate::world) fn take_damage(&mut self, damage: u32) {
         self.health.take_damage(damage);
     }
-    pub(super) fn is_alive(&self) -> bool {
+    pub(in crate::world) fn is_alive(&self) -> bool {
         !self.health.is_depleted()
     }
 
@@ -60,7 +79,7 @@ impl Enemy {
     }
 
     /// Follows tile-center waypoints within the tick budget in seconds.
-    pub(super) fn follow_path(
+    pub(in crate::world) fn follow_path(
         &mut self,
         flow_field: &FlowField,
         tick_duration: f32,
@@ -94,6 +113,23 @@ impl Enemy {
             FlowCell::Next(next) => Some(next),
             FlowCell::Unreachable | FlowCell::Destination => None,
         }
+    }
+
+    /// Keeps reachable waypoints; otherwise redirects the enemy to its current tile center.
+    pub(in crate::world) fn revalidate_waypoint(&mut self, flow_field: &FlowField) {
+        let Some(waypoint) = self.waypoint else {
+            return;
+        };
+
+        if flow_field.is_reachable(waypoint) {
+            return;
+        }
+
+        let tile_position = self
+            .position
+            .to_tile_position()
+            .expect("Enemy position must be convertible to a tile position");
+        self.waypoint = Some(tile_position);
     }
 
     /// Splits movement at tile boundaries so each segment uses its own terrain speed.
@@ -146,7 +182,7 @@ impl MovementSpeed {
     }
 
     /// Scales the speed; panics if the multiplier or result is invalid.
-    pub(super) fn scaled(self, multiplier: f32) -> Self {
+    pub(in crate::world) fn scaled(self, multiplier: f32) -> Self {
         assert!(
             multiplier.is_finite() && multiplier >= 0.0,
             "Speed multiplier must be finite and non-negative, got {multiplier}"

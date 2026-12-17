@@ -16,25 +16,25 @@ fn enemy_stops_at_destination_without_overshooting() {
 
     world.update(0.0);
     assert_eq!(
-        world.enemy(key).unwrap().position().as_vec2(),
+        world.entities().get(key).unwrap().position().as_vec2(),
         Vec2::new(1.5, 0.5)
     );
 
     world.update(0.125);
     assert_eq!(
-        world.enemy(key).unwrap().position().as_vec2(),
+        world.entities().get(key).unwrap().position().as_vec2(),
         Vec2::new(1.75, 0.5)
     );
 
     world.update(3.0);
     assert_eq!(
-        world.enemy(key).unwrap().position().as_vec2(),
+        world.entities().get(key).unwrap().position().as_vec2(),
         target.center().as_vec2()
     );
 
     world.update(1.0);
     assert_eq!(
-        world.enemy(key).unwrap().position().as_vec2(),
+        world.entities().get(key).unwrap().position().as_vec2(),
         target.center().as_vec2()
     );
 }
@@ -55,13 +55,13 @@ fn enemy_reaches_waypoint_center_before_turning() {
     // Already inside the next tile, but not yet at its center.
     world.update(0.375);
     assert_eq!(
-        world.enemy(key).unwrap().position().as_vec2(),
+        world.entities().get(key).unwrap().position().as_vec2(),
         Vec2::new(0.5, 1.25)
     );
 
     world.update(0.125);
     assert_eq!(
-        world.enemy(key).unwrap().position().as_vec2(),
+        world.entities().get(key).unwrap().position().as_vec2(),
         Vec2::new(0.5, 1.5)
     );
 
@@ -72,7 +72,10 @@ fn enemy_reaches_waypoint_center_before_turning() {
         Vec2::new(2.5, 0.5),
     ] {
         world.update(0.5);
-        assert_eq!(world.enemy(key).unwrap().position().as_vec2(), expected);
+        assert_eq!(
+            world.entities().get(key).unwrap().position().as_vec2(),
+            expected
+        );
     }
 }
 
@@ -93,17 +96,27 @@ fn spawn_enemy_assigns_unique_keys_and_places_enemies_at_tile_centers() {
         .unwrap();
 
     assert_ne!(key, other_key);
-    assert_eq!(world.enemies().count(), 2);
+    assert_eq!(world.entities().iter::<Enemy>().count(), 2);
     assert_eq!(
-        world.enemy(key).unwrap().position().as_vec2(),
+        world.entities().get(key).unwrap().position().as_vec2(),
         Vec2::new(0.5, 1.5)
     );
     assert_eq!(
-        world.enemy(other_key).unwrap().position().as_vec2(),
+        world
+            .entities()
+            .get(other_key)
+            .unwrap()
+            .position()
+            .as_vec2(),
         Vec2::new(1.5, 1.5)
     );
-    assert!(world.enemies().any(|(id, _)| id == key));
-    assert!(world.enemies().any(|(id, _)| id == other_key));
+    assert!(world.entities().iter::<Enemy>().any(|(id, _)| id == key));
+    assert!(
+        world
+            .entities()
+            .iter::<Enemy>()
+            .any(|(id, _)| id == other_key)
+    );
 }
 
 #[test]
@@ -116,8 +129,8 @@ fn invalid_spawn_positions_leave_existing_enemies_unchanged() {
         .spawn_enemy(TilePosition { column: 2, row: 0 }, Health::new(100), speed)
         .unwrap();
 
-    let count = world.enemies().count();
-    let original_position = world.enemy(key).unwrap().position().as_vec2();
+    let count = world.entities().iter::<Enemy>().count();
+    let original_position = world.entities().get(key).unwrap().position().as_vec2();
     for (position, expected_error) in [
         (TilePosition { column: 4, row: 0 }, SpawnError::OutOfBounds),
         (TilePosition { column: 0, row: 1 }, SpawnError::OutOfBounds),
@@ -134,9 +147,9 @@ fn invalid_spawn_positions_leave_existing_enemies_unchanged() {
             world.spawn_enemy(position, Health::new(100), speed),
             Err(expected_error)
         );
-        assert_eq!(world.enemies().count(), count);
+        assert_eq!(world.entities().iter::<Enemy>().count(), count);
         assert_eq!(
-            world.enemy(key).unwrap().position().as_vec2(),
+            world.entities().get(key).unwrap().position().as_vec2(),
             original_position
         );
     }
@@ -151,12 +164,12 @@ fn enemy_spawned_on_destination_stays_there() {
         .unwrap();
 
     assert_eq!(
-        world.enemy(key).unwrap().position().as_vec2(),
+        world.entities().get(key).unwrap().position().as_vec2(),
         target.center().as_vec2()
     );
     world.update(1.0);
     assert_eq!(
-        world.enemy(key).unwrap().position().as_vec2(),
+        world.entities().get(key).unwrap().position().as_vec2(),
         target.center().as_vec2()
     );
 }
@@ -176,16 +189,24 @@ fn update_removes_only_dead_enemies_and_invalidates_their_keys() {
         .spawn_enemy(TilePosition { column: 1, row: 0 }, Health::new(100), speed)
         .unwrap();
 
-    world.enemy_mut(dead_key).unwrap().take_damage(20);
-    world.enemy_mut(live_key).unwrap().take_damage(20);
+    world
+        .entities_mut()
+        .get_mut(dead_key)
+        .unwrap()
+        .take_damage(20);
+    world
+        .entities_mut()
+        .get_mut(live_key)
+        .unwrap()
+        .take_damage(20);
     world.update(0.5);
 
-    assert_eq!(world.enemies().count(), 1);
-    assert!(world.enemy(dead_key).is_none());
-    assert!(world.enemy_mut(dead_key).is_none());
-    assert!(world.enemy(live_key).unwrap().is_alive());
+    assert_eq!(world.entities().iter::<Enemy>().count(), 1);
+    assert!(world.entities().get(dead_key).is_none());
+    assert!(world.entities_mut().get_mut(dead_key).is_none());
+    assert!(world.entities().get(live_key).unwrap().is_alive());
     assert_eq!(
-        world.enemy(live_key).unwrap().position().as_vec2(),
+        world.entities().get(live_key).unwrap().position().as_vec2(),
         Vec2::new(2.5, 0.5)
     );
 
@@ -195,15 +216,15 @@ fn update_removes_only_dead_enemies_and_invalidates_their_keys() {
 
     assert_ne!(dead_key, new_key);
     assert_ne!(live_key, new_key);
-    assert!(world.enemy(dead_key).is_none());
-    assert!(world.enemy_mut(dead_key).is_none());
-    assert_eq!(world.enemies().count(), 2);
+    assert!(world.entities().get(dead_key).is_none());
+    assert!(world.entities_mut().get_mut(dead_key).is_none());
+    assert_eq!(world.entities().iter::<Enemy>().count(), 2);
     assert_eq!(
-        world.enemy(live_key).unwrap().position().as_vec2(),
+        world.entities().get(live_key).unwrap().position().as_vec2(),
         Vec2::new(2.5, 0.5)
     );
     assert_eq!(
-        world.enemy(new_key).unwrap().position().as_vec2(),
+        world.entities().get(new_key).unwrap().position().as_vec2(),
         Vec2::new(0.5, 0.5)
     );
 }
@@ -233,9 +254,17 @@ fn enemy_uses_remaining_time_across_waypoints() {
     }
 
     let expected = Vec2::new(2.0, 1.5);
-    assert_eq!(world.enemy(key).unwrap().position().as_vec2(), expected);
     assert_eq!(
-        split_world.enemy(split_key).unwrap().position().as_vec2(),
+        world.entities().get(key).unwrap().position().as_vec2(),
+        expected
+    );
+    assert_eq!(
+        split_world
+            .entities()
+            .get(split_key)
+            .unwrap()
+            .position()
+            .as_vec2(),
         expected
     );
 }
@@ -258,7 +287,7 @@ fn enemy_with_zero_speed_does_not_move() {
     world.update(1.0);
 
     assert_eq!(
-        world.enemy(key).unwrap().position().as_vec2(),
+        world.entities().get(key).unwrap().position().as_vec2(),
         Vec2::new(0.5, 0.5)
     );
 }
@@ -308,7 +337,7 @@ fn enemy_changes_speed_at_tile_boundaries_in_all_directions() {
         ] {
             world.update(duration);
             assert_eq!(
-                world.enemy(key).unwrap().position().as_vec2(),
+                world.entities().get(key).unwrap().position().as_vec2(),
                 start_position + direction * distance,
                 "Movement from {start:?} to {target:?} after reaching distance {distance}",
             );
@@ -342,9 +371,17 @@ fn enemy_uses_remaining_time_across_terrain_changes() {
     }
 
     let expected = Vec2::new(2.25, 0.5);
-    assert_eq!(world.enemy(key).unwrap().position().as_vec2(), expected);
     assert_eq!(
-        split_world.enemy(split_key).unwrap().position().as_vec2(),
+        world.entities().get(key).unwrap().position().as_vec2(),
+        expected
+    );
+    assert_eq!(
+        split_world
+            .entities()
+            .get(split_key)
+            .unwrap()
+            .position()
+            .as_vec2(),
         expected
     );
 }
@@ -358,4 +395,258 @@ fn keeps_portal_and_flag_from_map() {
 
     assert_eq!(world.portal(), portal);
     assert_eq!(world.flag(), flag);
+}
+
+#[test]
+fn tower_lifecycle_preserves_other_keys_and_invalidates_removed_keys() {
+    let flag = TilePosition { column: 2, row: 1 };
+    let first_pos = TilePosition { column: 0, row: 0 };
+    let second_pos = TilePosition { column: 1, row: 0 };
+    let mut grid = TerrainGrid::new(3, 2, Tile::Grass);
+    grid[first_pos] = Tile::Rock;
+    grid[second_pos] = Tile::Rock;
+    let mut world = World::with_flag(grid, flag).unwrap();
+
+    let first = world.place_tower(first_pos, TowerType::Archer).unwrap();
+    let second = world.place_tower(second_pos, TowerType::Flame).unwrap();
+    assert_ne!(first, second);
+    let enemy = world
+        .spawn_enemy(
+            TilePosition { column: 0, row: 1 },
+            Health::new(100),
+            MovementSpeed::new(1.0).unwrap(),
+        )
+        .unwrap();
+
+    let tower = world.entities().get(first).unwrap();
+    assert_eq!(tower.position(), first_pos);
+    assert!(tower.tower_type() == TowerType::Archer);
+    assert_eq!(world.entities().iter::<Tower>().count(), 2);
+    assert_eq!(world.occupancy.get(first_pos), Some(first.into()));
+    assert_eq!(world.occupancy.get(second_pos), Some(second.into()));
+
+    assert_eq!(
+        world.place_tower(first_pos, TowerType::Wizard),
+        Err(super::placement::PlacementError::AlreadyOccupied)
+    );
+    assert_eq!(world.entities().iter::<Tower>().count(), 2);
+    assert_eq!(world.occupancy.get(first_pos), Some(first.into()));
+
+    let removed = world.remove_tower(first).unwrap();
+    assert_eq!(removed.position(), first_pos);
+    assert!(world.entities().get(first).is_none());
+    assert!(world.entities_mut().get_mut(first).is_none());
+    assert!(world.remove_tower(first).is_none());
+    assert_eq!(world.occupancy.get(first_pos), None);
+
+    let replacement = world.place_tower(first_pos, TowerType::Frost).unwrap();
+    assert_ne!(first, replacement);
+    assert!(world.entities().get(first).is_none());
+    let remaining = world.entities().get(second).unwrap();
+    assert_eq!(remaining.position(), second_pos);
+    assert!(remaining.tower_type() == TowerType::Flame);
+    assert!(world.entities().get(replacement).unwrap().tower_type() == TowerType::Frost);
+    assert_eq!(world.occupancy.get(first_pos), Some(replacement.into()));
+    assert_eq!(world.occupancy.get(second_pos), Some(second.into()));
+    assert!(world.entities().get(enemy).is_some());
+    assert_eq!(world.entities().iter::<Tower>().count(), 2);
+    assert_eq!(world.entities().iter::<Enemy>().count(), 1);
+}
+
+#[test]
+fn tower_placement_rejects_invalid_positions_without_changing_world() {
+    use super::placement::PlacementError;
+
+    let portal = TilePosition { column: 0, row: 0 };
+    let flag = TilePosition { column: 2, row: 0 };
+    let grass = TilePosition { column: 1, row: 0 };
+    let outside = TilePosition { column: 3, row: 0 };
+    let map = Map::new(TerrainGrid::new(3, 1, Tile::Grass), portal, flag).unwrap();
+    let mut world = World::new(map);
+
+    for (position, error) in [
+        (outside, PlacementError::OutOfBounds),
+        (portal, PlacementError::ReservedTile),
+        (flag, PlacementError::ReservedTile),
+        (grass, PlacementError::InvalidTerrain),
+    ] {
+        assert_eq!(world.place_tower(position, TowerType::Archer), Err(error));
+        assert_eq!(world.occupancy.get(position), None);
+        assert!(world.entities().iter::<Tower>().next().is_none());
+    }
+}
+
+#[test]
+fn creates_all_tower_types() {
+    use super::placement::BuildingKind;
+
+    let position = TilePosition { column: 0, row: 0 };
+    let flag = TilePosition { column: 1, row: 0 };
+    let mut grid = TerrainGrid::new(2, 1, Tile::Grass);
+    grid[position] = Tile::Rock;
+    let mut world = World::with_flag(grid, flag).unwrap();
+    for tower_type in [
+        TowerType::Archer,
+        TowerType::Flame,
+        TowerType::Frost,
+        TowerType::Wizard,
+    ] {
+        assert_eq!(
+            world.validate_placement(position, BuildingKind::Tower),
+            Ok(())
+        );
+        assert_eq!(world.occupancy.get(position), None);
+        assert!(world.entities().iter::<Tower>().next().is_none());
+        let key = world.place_tower(position, tower_type).unwrap();
+        assert!(world.entities().get(key).unwrap().tower_type() == tower_type);
+        world.remove_tower(key).unwrap();
+    }
+}
+
+#[test]
+fn barricade_lifecycle_updates_paths_and_enemy_waypoints() {
+    use super::{entities::barricade::Barricade, pathfinding::FlowCell};
+
+    let portal = TilePosition { column: 0, row: 0 };
+    let blocked = TilePosition { column: 1, row: 0 };
+    let flag = TilePosition { column: 2, row: 0 };
+    let map = Map::new(TerrainGrid::new(3, 2, Tile::Grass), portal, flag).unwrap();
+    let mut world = World::new(map);
+    let enemy = world
+        .spawn_enemy(portal, Health::new(100), MovementSpeed::new(2.0).unwrap())
+        .unwrap();
+
+    // Start moving towards the tile that will become blocked.
+    world.update(0.125);
+    assert_eq!(
+        world.entities().get(enemy).unwrap().position().as_vec2(),
+        Vec2::new(0.75, 0.5)
+    );
+    let key = world.place_barricade(blocked).unwrap();
+    assert_eq!(world.entities().get(key).unwrap().position(), blocked);
+    assert_eq!(world.occupancy.get(blocked), Some(key.into()));
+    assert!(!world.flow_field.is_reachable(blocked));
+    assert_eq!(
+        world.flow_field.get(portal),
+        Some(FlowCell::Next(TilePosition { column: 0, row: 1 }))
+    );
+
+    // Return to the current tile center, then take the detour.
+    world.update(0.25);
+    assert_eq!(
+        world.entities().get(enemy).unwrap().position().as_vec2(),
+        Vec2::new(0.5, 0.75)
+    );
+
+    assert_eq!(world.remove_barricade(key).unwrap().position(), blocked);
+    assert!(world.entities().iter::<Barricade>().next().is_none());
+    assert!(world.remove_barricade(key).is_none());
+    assert_eq!(world.occupancy.get(blocked), None);
+    assert_eq!(world.flow_field.get(portal), Some(FlowCell::Next(blocked)));
+
+    // Removing the obstacle must not interrupt a still-valid waypoint.
+    world.update(0.125);
+    assert_eq!(
+        world.entities().get(enemy).unwrap().position().as_vec2(),
+        Vec2::new(0.5, 1.0)
+    );
+    world.update(3.0);
+    assert_eq!(
+        world.entities().get(enemy).unwrap().position().as_vec2(),
+        flag.center().as_vec2()
+    );
+}
+
+#[test]
+fn barricade_placement_rejects_invalid_positions() {
+    use super::{entities::barricade::Barricade, placement::PlacementError};
+
+    let portal = TilePosition { column: 0, row: 0 };
+    let flag = TilePosition { column: 2, row: 0 };
+    let rock = TilePosition { column: 0, row: 1 };
+    let grass = TilePosition { column: 1, row: 1 };
+    let mut grid = TerrainGrid::new(3, 2, Tile::Grass);
+    grid[rock] = Tile::Rock;
+    let mut world = World::new(Map::new(grid, portal, flag).unwrap());
+    let key = world.place_barricade(grass).unwrap();
+
+    for (position, error) in [
+        (
+            TilePosition { column: 3, row: 0 },
+            PlacementError::OutOfBounds,
+        ),
+        (portal, PlacementError::ReservedTile),
+        (flag, PlacementError::ReservedTile),
+        (rock, PlacementError::InvalidTerrain),
+        (grass, PlacementError::AlreadyOccupied),
+    ] {
+        assert_eq!(world.place_barricade(position), Err(error));
+    }
+    assert_eq!(world.entities().iter::<Barricade>().count(), 1);
+    assert_eq!(world.occupancy.get(grass), Some(key.into()));
+}
+
+#[test]
+fn barricade_cannot_block_portal_path() {
+    use super::{entities::barricade::Barricade, placement::PlacementError};
+
+    let portal = TilePosition { column: 0, row: 0 };
+    let blocked = TilePosition { column: 1, row: 0 };
+    let flag = TilePosition { column: 2, row: 0 };
+    let map = Map::new(TerrainGrid::new(3, 1, Tile::Grass), portal, flag).unwrap();
+    let mut world = World::new(map);
+
+    assert_eq!(
+        world.place_barricade(blocked),
+        Err(PlacementError::PathBlocked)
+    );
+    assert!(world.entities().iter::<Barricade>().next().is_none());
+    assert_eq!(world.occupancy.get(blocked), None);
+    assert!(world.flow_field.is_reachable(portal));
+    assert!(world.flow_field.is_reachable(blocked));
+}
+
+#[test]
+fn barricade_cannot_trap_an_enemy() {
+    use super::{entities::barricade::Barricade, placement::PlacementError};
+
+    let portal = TilePosition { column: 0, row: 0 };
+    let flag = TilePosition { column: 2, row: 0 };
+    let exit = TilePosition { column: 1, row: 1 };
+    let start = TilePosition { column: 1, row: 2 };
+    let mut grid = TerrainGrid::new(3, 3, Tile::Rock);
+    for position in [
+        portal,
+        TilePosition { column: 1, row: 0 },
+        flag,
+        exit,
+        start,
+    ] {
+        grid[position] = Tile::Grass;
+    }
+    let mut world = World::new(Map::new(grid, portal, flag).unwrap());
+    let enemy = world
+        .spawn_enemy(start, Health::new(100), MovementSpeed::new(2.0).unwrap())
+        .unwrap();
+
+    // The portal remains connected even if the enemy's only exit is blocked.
+    assert!(
+        world
+            .compute_flow_field(Some(exit))
+            .unwrap()
+            .is_reachable(portal)
+    );
+    for position in [exit, start] {
+        assert_eq!(
+            world.place_barricade(position),
+            Err(PlacementError::PathBlocked)
+        );
+        assert_eq!(world.occupancy.get(position), None);
+    }
+    assert!(world.entities().iter::<Barricade>().next().is_none());
+    assert!(world.flow_field.is_reachable(start));
+    assert_eq!(
+        world.entities().get(enemy).unwrap().position().as_vec2(),
+        start.center().as_vec2()
+    );
 }
