@@ -1,5 +1,7 @@
 //! Session lifecycle and gameplay simulation, independent of the application lifecycle.
 
+use crate::world::BuildingKind::Barricade;
+use crate::world::{BuildingKind, PlacementError};
 use crate::{action::Action, world::World};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -18,7 +20,6 @@ pub enum SessionActionResult {
     /// The action was not accepted and the session is unchanged.
     Ignored,
     /// The action succeeded without a context-changing transition.
-    #[expect(dead_code)]
     Handled,
     /// The session changed state, invalidating the current input context.
     Transitioned,
@@ -29,6 +30,7 @@ pub enum SessionActionResult {
 pub struct GameSession {
     state: SessionState,
     world: World,
+    selected_building: Option<BuildingKind>,
 }
 
 impl GameSession {
@@ -37,6 +39,7 @@ impl GameSession {
         GameSession {
             state: SessionState::Playing,
             world,
+            selected_building: None,
         }
     }
 
@@ -49,6 +52,11 @@ impl GameSession {
         &self.world
     }
 
+    /// Returns the [`BuildingKind`] that is currently selected for building.
+    pub fn selected_building(&self) -> Option<BuildingKind> {
+        self.selected_building
+    }
+
     /// Handles session actions, leaving application transitions to the caller.
     pub fn handle_action(&mut self, action: Action) -> SessionActionResult {
         match (&self.state, action) {
@@ -59,6 +67,10 @@ impl GameSession {
             (SessionState::Playing, Action::GameOver) => {
                 self.state = SessionState::GameOver;
                 SessionActionResult::Transitioned
+            }
+            (SessionState::Playing, Action::Select(building_kind)) => {
+                self.selected_building = Some(building_kind);
+                SessionActionResult::Handled
             }
             (SessionState::Paused, Action::Resume) => {
                 self.state = SessionState::Playing;
@@ -189,6 +201,7 @@ mod tests {
                     TilePosition { column: 2, row: 1 },
                 )
                 .unwrap(),
+                selected_building: None,
             };
 
             let result = session.handle_action(action);

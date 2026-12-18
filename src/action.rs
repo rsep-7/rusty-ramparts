@@ -1,3 +1,5 @@
+use crate::world::BuildingKind;
+
 /// Semantic actions whose validity depends on the current state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
@@ -8,6 +10,7 @@ pub enum Action {
     Resume,
     StartGame,
     ToggleDebugOverlay,
+    Select(BuildingKind),
 }
 
 impl Action {
@@ -20,7 +23,8 @@ impl Action {
             Action::Resume => 3,
             Action::GameOver => 4,
             Action::ExitToMenu => 5,
-            Action::ToggleDebugOverlay => 6,
+            Action::Select(_) => 6,
+            Action::ToggleDebugOverlay => 7,
         }
     }
 

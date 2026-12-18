@@ -5,8 +5,7 @@ use crate::world::{
     entities::{entity::Entity, id::TowerKey, store::EntityStore},
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(not(test), expect(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TowerType {
     Archer,
     Flame,

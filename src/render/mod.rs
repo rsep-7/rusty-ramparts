@@ -8,7 +8,8 @@ use crate::{
     render::transformation::{CanvasPosition, WorldTransform},
     session::{GameSession, SessionState},
     world::{
-        TilePosition,
+        BuildingKind, TilePosition,
+        TowerType::*,
         terrain::{TerrainGrid, Tile},
     },
 };
@@ -29,6 +30,15 @@ fn tile_color(tile: Tile) -> Color {
         Tile::Rock => DARKGRAY,
         Tile::Swamp => DARKBROWN,
         Tile::Water => DARKBLUE,
+    }
+}
+
+/// Returns `ORANGE` if the `BuildingKind` is selected, otherwise `WHITE`.
+fn building_button_color(selected_building: Option<BuildingKind>, kind: BuildingKind) -> Color {
+    if selected_building == Some(kind) {
+        ORANGE
+    } else {
+        WHITE
     }
 }
 
@@ -85,6 +95,7 @@ fn draw_session(session: &GameSession, cursor: Vec2) {
             draw_hovered_tile(cursor, &transform);
             let hud = hud_area();
             draw_rectangle(hud.x, hud.y, hud.w, hud.h, GRAY);
+            draw_building_menu(session.selected_building());
             draw_text("PLAYING", 20.0, 40.0, 40.0, WHITE);
             draw_text("[Esc] pause game", 20.0, 60.0, 20.0, WHITE);
             draw_text("[2] enter game over state", 20.0, 80.0, 20.0, WHITE);
@@ -94,6 +105,7 @@ fn draw_session(session: &GameSession, cursor: Vec2) {
             draw_grid(grid, &transform);
             let hud = hud_area();
             draw_rectangle(hud.x, hud.y, hud.w, hud.h, GRAY);
+            draw_building_menu(session.selected_building());
             draw_rectangle(
                 0.0,
                 0.0,
@@ -141,5 +153,25 @@ fn draw_hovered_tile(cursor: Vec2, transform: &WorldTransform) {
         let corner = cursor_canvas_corner.as_vec2();
         draw_rectangle(corner.x, corner.y, size, size, HOVER_FILL);
         draw_rectangle_lines(corner.x, corner.y, size, size, 1.0, HOVER_OUTLINE);
+    }
+}
+
+fn draw_building_menu(selected_building: Option<BuildingKind>) {
+    let buildings = [
+        (BuildingKind::Barricade, "[Q] Barricade"),
+        (BuildingKind::Tower(Archer), "[W] Archer"),
+        (BuildingKind::Tower(Flame), "[E] Flame"),
+        (BuildingKind::Tower(Frost), "[R] Frost"),
+        (BuildingKind::Tower(Wizard), "[T] Wizard"),
+    ];
+    let hud_area = hud_area();
+    for (i, (building_kind, text)) in buildings.iter().enumerate() {
+        draw_text(
+            text,
+            hud_area.x + 10.0,
+            hud_area.y + i as f32 * 20.0 + 20.0,
+            16.0,
+            building_button_color(selected_building, *building_kind),
+        );
     }
 }

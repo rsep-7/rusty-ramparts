@@ -16,6 +16,7 @@ pub enum PlacementError {
 }
 
 /// Building type used for placement validation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BuildingKind {
     Tower(TowerType),
     Barricade,

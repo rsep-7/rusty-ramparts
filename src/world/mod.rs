@@ -19,6 +19,7 @@ pub use entities::{
     tower::{Tower, TowerType},
 };
 use map::Map;
+pub use placement::{BuildingKind, PlacementError};
 use terrain::TerrainGrid;
 
 use crate::world::{occupancy::OccupancyGrid, pathfinding::FlowField};
