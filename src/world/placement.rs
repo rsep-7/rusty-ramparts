@@ -133,13 +133,13 @@ impl World {
     #[cfg_attr(not(test), expect(dead_code))]
     pub fn place_tower(
         &mut self,
-        position: TilePosition,
+        tile_position: TilePosition,
         tower_type: TowerType,
     ) -> Result<TowerKey, PlacementError> {
-        self.validate_placement(position, BuildingKind::Tower(tower_type))?;
-        let tower_key = self.entities.insert(Tower::new(position, tower_type));
+        self.validate_placement(tile_position, BuildingKind::Tower(tower_type))?;
+        let tower_key = self.entities.insert(Tower::new(tile_position, tower_type));
         self.occupancy
-            .occupy(position, tower_key.into())
+            .occupy(tile_position, tower_key.into())
             .expect("Validated tower position must be available");
         self.gold_stash
             .spend(tower_cost(tower_type))

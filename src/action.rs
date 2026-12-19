@@ -1,4 +1,4 @@
-use crate::world::BuildingKind;
+use crate::world::{BuildingKind, TilePosition};
 
 /// Semantic actions whose validity depends on the current state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -11,6 +11,12 @@ pub enum Action {
     StartGame,
     ToggleDebugOverlay,
     Select(BuildingKind),
+    /// Interacts with whatever lies beneath the cursor (e.g. Tiles or later on, buttons).
+    /// Resolved into a concrete action based on the cursor target (e.g. Place) before
+    /// it reaches the app. It is never handled directly.
+    CursorInteract,
+    /// Places the building in `seleced_building` on the given tile.
+    Place(TilePosition),
 }
 
 impl Action {
@@ -24,7 +30,9 @@ impl Action {
             Action::GameOver => 4,
             Action::ExitToMenu => 5,
             Action::Select(_) => 6,
-            Action::ToggleDebugOverlay => 7,
+            Action::CursorInteract => 7,
+            Action::Place(_) => 8,
+            Action::ToggleDebugOverlay => 9,
         }
     }
 

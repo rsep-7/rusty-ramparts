@@ -70,6 +70,10 @@ impl Default for InputBindings {
                         PhysicalInput::Keyboard(KeyCode::T),
                         Action::Select(Tower(Wizard)),
                     ),
+                    Binding::pressed(
+                        PhysicalInput::Mouse(MouseButton::Left),
+                        Action::CursorInteract,
+                    ),
                 ],
             ),
             (

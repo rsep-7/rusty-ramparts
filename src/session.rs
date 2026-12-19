@@ -1,7 +1,6 @@
 //! Session lifecycle and gameplay simulation, independent of the application lifecycle.
 
-use crate::world::BuildingKind::Barricade;
-use crate::world::{BuildingKind, PlacementError};
+use crate::world::BuildingKind;
 use crate::{action::Action, world::World};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -71,6 +70,22 @@ impl GameSession {
             (SessionState::Playing, Action::Select(building_kind)) => {
                 self.selected_building = Some(building_kind);
                 SessionActionResult::Handled
+            }
+            (SessionState::Playing, Action::Place(tile_position)) => {
+                let was_placed = match self.selected_building {
+                    Some(BuildingKind::Barricade) => {
+                        self.world.place_barricade(tile_position).is_ok()
+                    }
+                    Some(BuildingKind::Tower(tower_type)) => {
+                        self.world.place_tower(tile_position, tower_type).is_ok()
+                    }
+                    None => false,
+                };
+                if was_placed {
+                    SessionActionResult::Handled
+                } else {
+                    SessionActionResult::Ignored
+                }
             }
             (SessionState::Paused, Action::Resume) => {
                 self.state = SessionState::Playing;

@@ -23,6 +23,19 @@ const HOVER_FILL: Color = Color::new(1.0, 1.0, 1.0, 0.2);
 /// Outline color for the hovered tile highlight.
 const HOVER_OUTLINE: Color = Color::new(1.0, 1.0, 1.0, 0.8);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CursorTarget {
+    Tile(TilePosition),
+}
+
+/// Returns what lies beneath the cursor.
+pub fn cursor_target(grid: &TerrainGrid, cursor: Vec2) -> Option<CursorTarget> {
+    let transform = world_transform(grid);
+    let canvas_position = (CanvasPosition::new(cursor.x, cursor.y))?;
+    let tile_position = transform.canvas_to_tile(canvas_position)?;
+    Some(CursorTarget::Tile(tile_position))
+}
+
 /// Returns a placeholder color for the tile type, until the actual sprites are rendered.
 fn tile_color(tile: Tile) -> Color {
     match tile {
@@ -47,11 +60,6 @@ fn map_area() -> Rect {
     Rect::new(0.0, 0.0, screen_width(), screen_height() - HUD_HEIGHT)
 }
 
-/// Returns the `WorldTransform` that is used to draw the grid and map area.
-fn world_transform(grid: &TerrainGrid) -> WorldTransform {
-    WorldTransform::fit(grid, map_area())
-}
-
 /// Returns the screen area that is reserved for the HUD.
 fn hud_area() -> Rect {
     Rect::new(
@@ -60,6 +68,11 @@ fn hud_area() -> Rect {
         screen_width(),
         HUD_HEIGHT,
     )
+}
+
+/// Returns the `WorldTransform` that is used to draw the grid and map area.
+fn world_transform(grid: &TerrainGrid) -> WorldTransform {
+    WorldTransform::fit(grid, map_area())
 }
 
 /// Renders the current application state without modifying gameplay data.
