@@ -1,6 +1,8 @@
 use super::context::Context;
 use super::snapshot::PhysicalInput;
 use crate::action::Action;
+use crate::world::BuildingKind::{Barricade, Tower};
+use crate::world::TowerType::*;
 use macroquad::input::MouseButton;
 use macroquad::prelude::KeyCode;
 use std::collections::HashMap;
@@ -48,6 +50,31 @@ impl Default for InputBindings {
                 vec![
                     Binding::pressed(PhysicalInput::Keyboard(KeyCode::Escape), Action::Pause),
                     Binding::pressed(PhysicalInput::Keyboard(KeyCode::Key2), Action::GameOver),
+                    Binding::pressed(
+                        PhysicalInput::Keyboard(KeyCode::Q),
+                        Action::Select(Barricade),
+                    ),
+                    Binding::pressed(
+                        PhysicalInput::Keyboard(KeyCode::W),
+                        Action::Select(Tower(Archer)),
+                    ),
+                    Binding::pressed(
+                        PhysicalInput::Keyboard(KeyCode::E),
+                        Action::Select(Tower(Flame)),
+                    ),
+                    Binding::pressed(
+                        PhysicalInput::Keyboard(KeyCode::R),
+                        Action::Select(Tower(Frost)),
+                    ),
+                    Binding::pressed(
+                        PhysicalInput::Keyboard(KeyCode::T),
+                        Action::Select(Tower(Wizard)),
+                    ),
+                    Binding::pressed(
+                        PhysicalInput::Mouse(MouseButton::Left),
+                        Action::CursorInteract,
+                    ),
+                    Binding::pressed(PhysicalInput::Mouse(MouseButton::Right), Action::Deselect),
                 ],
             ),
             (

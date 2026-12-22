@@ -11,16 +11,18 @@ pub enum PlacementError {
     InvalidTerrain,
     ReservedTile,
     PathBlocked,
+    InsufficientFunds,
 }
 
-/// Building type used for placement validation.
+/// Building types that can be selected and placed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BuildingKind {
-    Tower,
+    Tower(TowerType),
     Barricade,
 }
 
 impl World {
-    /// Checks placement rules without modifying the world or validating paths.
+    /// Checks placement rules and affordability without modifying the world or validating paths.
     pub fn validate_placement(
         &self,
         position: TilePosition,
@@ -41,13 +43,20 @@ impl World {
         }
 
         let buildable = match building {
-            BuildingKind::Tower => tile.can_build_tower(),
+            BuildingKind::Tower(_) => tile.can_build_tower(),
             BuildingKind::Barricade => tile.can_build_barricade(),
         };
 
         if !buildable {
             return Err(PlacementError::InvalidTerrain);
         }
+
+        let cost = self.building_cost(building);
+
+        if !self.gold_stash.can_afford(cost) {
+            return Err(PlacementError::InsufficientFunds);
+        }
+
         Ok(())
     }
 
@@ -76,12 +85,27 @@ impl World {
         Ok(flow_field)
     }
 
-    /// Places a barricade if all required paths remain reachable and returns its key.
-    #[cfg_attr(not(test), expect(dead_code))]
+    /// Checks whether the building can be placed on the given tile.
+    ///
+    /// Unlike `validate_placement`, this also checks that a barricade keeps the required path passable.
+    pub fn check_placement(
+        &self,
+        tile_position: TilePosition,
+        building_kind: BuildingKind,
+    ) -> Result<(), PlacementError> {
+        self.validate_placement(tile_position, building_kind)?;
+        if building_kind == BuildingKind::Barricade {
+            self.validate_barricade_path(tile_position)?;
+        }
+        Ok(())
+    }
+
+    /// Places an affordable barricade if all required paths remain reachable, pays its cost and returns its key.
     pub fn place_barricade(
         &mut self,
         position: TilePosition,
     ) -> Result<BarricadeKey, PlacementError> {
+        let cost = self.building_cost(BuildingKind::Barricade);
         self.validate_placement(position, BuildingKind::Barricade)?;
         let new_flow_field = self.validate_barricade_path(position)?;
 
@@ -91,6 +115,9 @@ impl World {
             .expect("Validated barricade position must be available");
 
         self.replace_flow_field(new_flow_field);
+        self.gold_stash
+            .spend(cost)
+            .expect("Validated barricade placement must be affordable");
         Ok(barricade_key)
     }
 
@@ -112,18 +139,20 @@ impl World {
         Some(barricade)
     }
 
-    /// Places a tower on a valid, unoccupied tile and returns its key.
-    #[cfg_attr(not(test), expect(dead_code))]
+    /// Places a tower on a valid, unoccupied, affordable tile, pays its cost and returns its key.
     pub fn place_tower(
         &mut self,
-        position: TilePosition,
+        tile_position: TilePosition,
         tower_type: TowerType,
     ) -> Result<TowerKey, PlacementError> {
-        self.validate_placement(position, BuildingKind::Tower)?;
-        let tower_key = self.entities.insert(Tower::new(position, tower_type));
+        self.validate_placement(tile_position, BuildingKind::Tower(tower_type))?;
+        let tower_key = self.entities.insert(Tower::new(tile_position, tower_type));
         self.occupancy
-            .occupy(position, tower_key.into())
+            .occupy(tile_position, tower_key.into())
             .expect("Validated tower position must be available");
+        self.gold_stash
+            .spend(self.building_cost(BuildingKind::Tower(tower_type)))
+            .expect("Validated tower placement must be affordable");
         Ok(tower_key)
     }
 

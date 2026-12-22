@@ -1,5 +1,6 @@
 //! Session lifecycle and gameplay simulation, independent of the application lifecycle.
 
+use crate::world::BuildingKind;
 use crate::{action::Action, world::World};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -18,7 +19,6 @@ pub enum SessionActionResult {
     /// The action was not accepted and the session is unchanged.
     Ignored,
     /// The action succeeded without a context-changing transition.
-    #[expect(dead_code)]
     Handled,
     /// The session changed state, invalidating the current input context.
     Transitioned,
@@ -29,6 +29,8 @@ pub enum SessionActionResult {
 pub struct GameSession {
     state: SessionState,
     world: World,
+    /// The building that `Action::Place` builds, if any is selected.
+    selected_building: Option<BuildingKind>,
 }
 
 impl GameSession {
@@ -37,6 +39,7 @@ impl GameSession {
         GameSession {
             state: SessionState::Playing,
             world,
+            selected_building: None,
         }
     }
 
@@ -49,6 +52,11 @@ impl GameSession {
         &self.world
     }
 
+    /// Returns the [`BuildingKind`] that is currently selected for building, if any.
+    pub fn selected_building(&self) -> Option<BuildingKind> {
+        self.selected_building
+    }
+
     /// Handles session actions, leaving application transitions to the caller.
     pub fn handle_action(&mut self, action: Action) -> SessionActionResult {
         match (&self.state, action) {
@@ -59,6 +67,30 @@ impl GameSession {
             (SessionState::Playing, Action::GameOver) => {
                 self.state = SessionState::GameOver;
                 SessionActionResult::Transitioned
+            }
+            (SessionState::Playing, Action::Select(building_kind)) => {
+                self.selected_building = Some(building_kind);
+                SessionActionResult::Handled
+            }
+            (SessionState::Playing, Action::Deselect) => {
+                self.selected_building = None;
+                SessionActionResult::Handled
+            }
+            (SessionState::Playing, Action::Place(tile_position)) => {
+                let was_placed = match self.selected_building {
+                    Some(BuildingKind::Barricade) => {
+                        self.world.place_barricade(tile_position).is_ok()
+                    }
+                    Some(BuildingKind::Tower(tower_type)) => {
+                        self.world.place_tower(tile_position, tower_type).is_ok()
+                    }
+                    None => false,
+                };
+                if was_placed {
+                    SessionActionResult::Handled
+                } else {
+                    SessionActionResult::Ignored
+                }
             }
             (SessionState::Paused, Action::Resume) => {
                 self.state = SessionState::Playing;
@@ -189,6 +221,7 @@ mod tests {
                     TilePosition { column: 2, row: 1 },
                 )
                 .unwrap(),
+                selected_building: None,
             };
 
             let result = session.handle_action(action);
@@ -196,5 +229,34 @@ mod tests {
             assert_eq!(result, expected_result, "{context}");
             assert_eq!(session.state(), &expected_state, "{context}");
         }
+    }
+
+    #[test]
+    fn placing_requires_a_selected_building() {
+        use crate::world::{BuildingKind, Tower, TowerType};
+
+        let first = TilePosition { column: 0, row: 0 };
+        let second = TilePosition { column: 1, row: 0 };
+        let mut grid = TerrainGrid::new(3, 1, Tile::Rock);
+        grid[TilePosition { column: 2, row: 0 }] = Tile::Grass;
+        let world = World::with_flag(grid, TilePosition { column: 2, row: 0 }).unwrap();
+        let mut session = GameSession::new(world);
+        let tower_count =
+            |session: &GameSession| session.world().entities().iter::<Tower>().count();
+
+        session.handle_action(Action::Select(BuildingKind::Tower(TowerType::Archer)));
+        assert_eq!(
+            session.handle_action(Action::Place(first)),
+            SessionActionResult::Handled
+        );
+        assert_eq!(tower_count(&session), 1);
+
+        session.handle_action(Action::Deselect);
+        assert_eq!(session.selected_building(), None);
+        assert_eq!(
+            session.handle_action(Action::Place(second)),
+            SessionActionResult::Ignored
+        );
+        assert_eq!(tower_count(&session), 1);
     }
 }

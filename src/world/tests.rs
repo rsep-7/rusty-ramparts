@@ -406,6 +406,7 @@ fn tower_lifecycle_preserves_other_keys_and_invalidates_removed_keys() {
     grid[first_pos] = Tile::Rock;
     grid[second_pos] = Tile::Rock;
     let mut world = World::with_flag(grid, flag).unwrap();
+    world.gold_stash.add(100);
 
     let first = world.place_tower(first_pos, TowerType::Archer).unwrap();
     let second = world.place_tower(second_pos, TowerType::Flame).unwrap();
@@ -485,6 +486,7 @@ fn creates_all_tower_types() {
     let mut grid = TerrainGrid::new(2, 1, Tile::Grass);
     grid[position] = Tile::Rock;
     let mut world = World::with_flag(grid, flag).unwrap();
+    world.gold_stash.add(100);
     for tower_type in [
         TowerType::Archer,
         TowerType::Flame,
@@ -492,7 +494,7 @@ fn creates_all_tower_types() {
         TowerType::Wizard,
     ] {
         assert_eq!(
-            world.validate_placement(position, BuildingKind::Tower),
+            world.validate_placement(position, BuildingKind::Tower(tower_type)),
             Ok(())
         );
         assert_eq!(world.occupancy.get(position), None);
@@ -648,5 +650,97 @@ fn barricade_cannot_trap_an_enemy() {
     assert_eq!(
         world.entities().get(enemy).unwrap().position().as_vec2(),
         start.center().as_vec2()
+    );
+}
+
+#[test]
+fn placing_tower_deducts_its_cost() {
+    let position = TilePosition { column: 0, row: 0 };
+    let flag = TilePosition { column: 1, row: 0 };
+    let mut grid = TerrainGrid::new(2, 1, Tile::Grass);
+    grid[position] = Tile::Rock;
+    let mut world = World::with_flag(grid, flag).unwrap();
+    let before = world.gold_stash().amount();
+
+    world.place_tower(position, TowerType::Archer).unwrap();
+
+    assert_eq!(
+        world.gold_stash().amount(),
+        before - economy::tower_cost(TowerType::Archer)
+    );
+}
+
+#[test]
+fn unaffordable_tower_is_rejected_without_changes() {
+    use super::placement::PlacementError;
+
+    let position = TilePosition { column: 0, row: 0 };
+    let flag = TilePosition { column: 1, row: 0 };
+    let mut grid = TerrainGrid::new(2, 1, Tile::Grass);
+    grid[position] = Tile::Rock;
+    let mut world = World::with_flag(grid, flag).unwrap();
+    world.gold_stash = economy::GoldStash::new(0);
+
+    assert_eq!(
+        world.place_tower(position, TowerType::Archer),
+        Err(PlacementError::InsufficientFunds)
+    );
+    assert!(world.entities().iter::<Tower>().next().is_none());
+}
+
+#[test]
+fn each_barricade_costs_more_than_the_last() {
+    let portal = TilePosition { column: 0, row: 0 };
+    let flag = TilePosition { column: 2, row: 0 };
+    let first = TilePosition { column: 0, row: 1 };
+    let second = TilePosition { column: 1, row: 1 };
+    let map = Map::new(TerrainGrid::new(3, 2, Tile::Grass), portal, flag).unwrap();
+    let mut world = World::new(map);
+
+    let start = world.gold_stash().amount();
+    world.place_barricade(first).unwrap();
+    let after_first = world.gold_stash().amount();
+    world.place_barricade(second).unwrap();
+    let after_second = world.gold_stash().amount();
+
+    assert_eq!(start - after_first, economy::barricade_cost(0));
+    assert_eq!(after_first - after_second, economy::barricade_cost(1));
+}
+
+#[test]
+fn blocked_barricade_keeps_gold() {
+    use super::placement::PlacementError;
+
+    let portal = TilePosition { column: 0, row: 0 };
+    let blocked = TilePosition { column: 1, row: 0 };
+    let flag = TilePosition { column: 2, row: 0 };
+    let map = Map::new(TerrainGrid::new(3, 1, Tile::Grass), portal, flag).unwrap();
+    let mut world = World::new(map);
+    let before = world.gold_stash().amount();
+
+    assert_eq!(
+        world.place_barricade(blocked),
+        Err(PlacementError::PathBlocked)
+    );
+    assert_eq!(world.gold_stash().amount(), before);
+}
+
+#[test]
+fn check_placement_rejects_path_blocking_barricades() {
+    use super::placement::{BuildingKind, PlacementError};
+
+    let portal = TilePosition { column: 0, row: 0 };
+    let blocked = TilePosition { column: 1, row: 0 };
+    let flag = TilePosition { column: 2, row: 0 };
+    let map = Map::new(TerrainGrid::new(3, 1, Tile::Grass), portal, flag).unwrap();
+    let world = World::new(map);
+
+    assert_eq!(
+        world.validate_placement(blocked, BuildingKind::Barricade),
+        Ok(())
+    );
+    assert_eq!(
+        world.check_placement(blocked, BuildingKind::Barricade),
+        Err(PlacementError::PathBlocked)
     );
 }
