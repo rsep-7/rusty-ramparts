@@ -724,3 +724,23 @@ fn blocked_barricade_keeps_gold() {
     );
     assert_eq!(world.gold_stash().amount(), before);
 }
+
+#[test]
+fn check_placement_rejects_path_blocking_barricades() {
+    use super::placement::{BuildingKind, PlacementError};
+
+    let portal = TilePosition { column: 0, row: 0 };
+    let blocked = TilePosition { column: 1, row: 0 };
+    let flag = TilePosition { column: 2, row: 0 };
+    let map = Map::new(TerrainGrid::new(3, 1, Tile::Grass), portal, flag).unwrap();
+    let world = World::new(map);
+
+    assert_eq!(
+        world.validate_placement(blocked, BuildingKind::Barricade),
+        Ok(())
+    );
+    assert_eq!(
+        world.check_placement(blocked, BuildingKind::Barricade),
+        Err(PlacementError::PathBlocked)
+    );
+}

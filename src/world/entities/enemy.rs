@@ -43,6 +43,7 @@ impl Enemy {
         }
     }
 
+    // Used by enemy rendering.
     pub fn position(&self) -> WorldPosition {
         self.position
     }

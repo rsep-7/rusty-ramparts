@@ -10,10 +10,12 @@ mod render;
 mod session;
 mod world;
 
+use crate::action::Action;
 use crate::input::{InputBindings, process_input};
+use crate::render::{CursorTarget, cursor_target};
 use macroquad::prelude::*;
 
-use crate::app::App;
+use crate::app::{App, AppState};
 use crate::debug_overlay::FrameStats;
 use crate::render::draw;
 
@@ -53,7 +55,13 @@ async fn main() {
     while app.is_running() {
         // 1. Input
         let input = process_input(app.state(), &input_bindings);
-        app.handle_actions(input.actions);
+        let cursor_target = match app.state() {
+            AppState::InGame(session) => {
+                cursor_target(session.world().terrain_grid(), input.cursor)
+            }
+            _ => None,
+        };
+        app.handle_actions(convert_cursor_interaction(input.actions, cursor_target));
 
         if !app.is_running() {
             break;
@@ -71,5 +79,40 @@ async fn main() {
         draw(&app, &frame_stats, input.cursor);
 
         next_frame().await
+    }
+}
+
+/// Replaces each `CursorInteract` action with the concrete action for the target beneath the cursor,
+/// or drops it if there is no target.
+fn convert_cursor_interaction(actions: Vec<Action>, target: Option<CursorTarget>) -> Vec<Action> {
+    actions
+        .into_iter()
+        .filter_map(|action| match action {
+            Action::CursorInteract => {
+                target.map(|CursorTarget::Tile(tile_position)| Action::Place(tile_position))
+            }
+            _ => Some(action),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::TilePosition;
+
+    #[test]
+    fn cursor_interaction_becomes_place_on_a_tile() {
+        let tile = TilePosition { column: 1, row: 2 };
+        let actions = vec![Action::CursorInteract, Action::ToggleDebugOverlay];
+
+        assert_eq!(
+            convert_cursor_interaction(actions.clone(), Some(CursorTarget::Tile(tile))),
+            vec![Action::Place(tile), Action::ToggleDebugOverlay]
+        );
+        assert_eq!(
+            convert_cursor_interaction(actions, None),
+            vec![Action::ToggleDebugOverlay]
+        );
     }
 }

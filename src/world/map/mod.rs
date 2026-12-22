@@ -135,7 +135,6 @@ impl Map {
         &self.grid
     }
 
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn portal(&self) -> TilePosition {
         self.portal
     }

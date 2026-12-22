@@ -1,9 +1,9 @@
 //! Gold stash and construction costs of buildings.
 
-use crate::world::TowerType;
+use crate::world::{Barricade, BuildingKind, TowerType, World};
 
 /// Gold every new world starts with.
-pub const STARTING_GOLD: u32 = 10;
+pub const STARTING_GOLD: u32 = 100;
 /// Cost of the first barricade.
 const BARRICADE_BASE_COST: u32 = 2;
 /// Extra cost added for each barricade already placed.
@@ -24,7 +24,6 @@ impl GoldStash {
     }
 
     /// Returns the current amount of gold.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn amount(&self) -> u32 {
         self.0
     }
@@ -65,6 +64,16 @@ pub fn tower_cost(tower_type: TowerType) -> u32 {
 pub fn barricade_cost(existing_barricades: usize) -> u32 {
     let count = u32::try_from(existing_barricades).unwrap_or(u32::MAX);
     BARRICADE_BASE_COST.saturating_add(BARRICADE_COST_INCREMENT.saturating_mul(count))
+}
+
+impl World {
+    /// Returns the current construction cost of the building kind.
+    pub fn building_cost(&self, building_kind: BuildingKind) -> u32 {
+        match building_kind {
+            BuildingKind::Tower(tower_type) => tower_cost(tower_type),
+            BuildingKind::Barricade => barricade_cost(self.entities.iter::<Barricade>().len()),
+        }
+    }
 }
 
 #[cfg(test)]

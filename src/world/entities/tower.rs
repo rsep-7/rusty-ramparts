@@ -5,8 +5,7 @@ use crate::world::{
     entities::{entity::Entity, id::TowerKey, store::EntityStore},
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(not(test), expect(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TowerType {
     Archer,
     Flame,
@@ -14,7 +13,6 @@ pub enum TowerType {
     Wizard,
 }
 
-#[cfg_attr(not(test), expect(dead_code))]
 pub struct Tower {
     position: TilePosition,
     tower_type: TowerType,
@@ -33,7 +31,6 @@ impl Entity for Tower {
 }
 
 impl Tower {
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(in crate::world) fn new(position: TilePosition, tower_type: TowerType) -> Self {
         Self {
             position,
@@ -41,12 +38,10 @@ impl Tower {
         }
     }
 
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn position(&self) -> TilePosition {
         self.position
     }
 
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn tower_type(&self) -> TowerType {
         self.tower_type
     }
