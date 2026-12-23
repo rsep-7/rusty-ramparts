@@ -130,21 +130,27 @@ mod tests {
             position(&session),
             TilePosition { column: 0, row: 0 }.center().as_vec2()
         );
-        session.update(0.5);
+        // The game replans its short steering waypoint every simulation tick.
+        let advance_half_second = |session: &mut GameSession| {
+            for _ in 0..30 {
+                session.update(1.0 / 60.0);
+            }
+        };
+        advance_half_second(&mut session);
         let moved = position(&session);
-        assert_eq!(moved, macroquad::math::Vec2::new(1.5, 0.5));
+        assert!(moved.abs_diff_eq(macroquad::math::Vec2::new(1.5, 0.5), 1e-5));
 
         session.handle_action(Action::Pause);
-        session.update(0.5);
+        advance_half_second(&mut session);
         assert_eq!(position(&session), moved);
 
         session.handle_action(Action::Resume);
-        session.update(0.5);
+        advance_half_second(&mut session);
         let resumed = position(&session);
-        assert_eq!(resumed, macroquad::math::Vec2::new(2.5, 0.5));
+        assert!(resumed.abs_diff_eq(macroquad::math::Vec2::new(2.5, 0.5), 1e-5));
 
         session.handle_action(Action::GameOver);
-        session.update(0.5);
+        advance_half_second(&mut session);
         assert_eq!(position(&session), resumed);
     }
 

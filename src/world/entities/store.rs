@@ -51,6 +51,7 @@ impl EntityStore {
     }
 
     /// Mutably iterates over entities of type `E` and their keys, in unspecified order.
+    #[expect(dead_code)]
     pub(in crate::world) fn iter_mut<E: Entity>(
         &mut self,
     ) -> impl ExactSizeIterator<Item = (E::Key, &mut E)> {
