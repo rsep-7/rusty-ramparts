@@ -1,7 +1,9 @@
 use crate::world::{
-    Enemy, FlowField, TilePosition, Tower, TowerKey, TowerType, World,
+    Enemy, TilePosition, Tower, TowerKey, TowerType, World,
     entities::{barricade::Barricade, id::BarricadeKey},
+    navigation::FlowField,
 };
+use macroquad::math::{Circle, Rect};
 
 /// Why a building could not be placed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -11,6 +13,7 @@ pub enum PlacementError {
     InvalidTerrain,
     ReservedTile,
     PathBlocked,
+    EnemyOverlap,
 }
 
 /// Building type used for placement validation.
@@ -48,6 +51,15 @@ impl World {
         if !buildable {
             return Err(PlacementError::InvalidTerrain);
         }
+
+        if self
+            .entities
+            .iter::<Enemy>()
+            .any(|(_, enemy)| enemy_overlaps_tile(enemy, position))
+        {
+            return Err(PlacementError::EnemyOverlap);
+        }
+
         Ok(())
     }
 
@@ -90,7 +102,7 @@ impl World {
             .occupy(position, barricade_key.into())
             .expect("Validated barricade position must be available");
 
-        self.replace_flow_field(new_flow_field);
+        self.rebuild_navigation(new_flow_field);
         Ok(barricade_key)
     }
 
@@ -108,7 +120,7 @@ impl World {
         let new_flow_field = self
             .compute_flow_field(None)
             .expect("Removing a barricade must preserve a valid flow field");
-        self.replace_flow_field(new_flow_field);
+        self.rebuild_navigation(new_flow_field);
         Some(barricade)
     }
 
@@ -140,4 +152,11 @@ impl World {
         );
         Some(tower)
     }
+}
+
+fn enemy_overlaps_tile(enemy: &Enemy, tile: TilePosition) -> bool {
+    let enemy_vec = enemy.position().as_vec2();
+    let enemy_circle = Circle::new(enemy_vec.x, enemy_vec.y, enemy.radius());
+    let tile_rect = Rect::new(tile.column as f32, tile.row as f32, 1.0, 1.0);
+    enemy_circle.overlaps_rect(&tile_rect)
 }

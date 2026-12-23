@@ -4,8 +4,8 @@ mod coordinates;
 mod entities;
 mod grid;
 pub mod map;
+mod navigation;
 mod occupancy;
-mod pathfinding;
 mod placement;
 pub mod terrain;
 
@@ -19,7 +19,11 @@ pub use entities::{
 use map::Map;
 use terrain::TerrainGrid;
 
-use crate::world::{occupancy::OccupancyGrid, pathfinding::FlowField};
+use crate::world::{
+    entities::entity::Entity,
+    navigation::{FlowField, Navigation},
+    occupancy::OccupancyGrid,
+};
 
 /// Why an entity could not be created.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,20 +37,22 @@ pub enum SpawnError {
 pub struct World {
     map: Map,
     entities: EntityStore,
-    flow_field: FlowField,
+    navigation: Navigation,
     occupancy: OccupancyGrid,
 }
 
 impl World {
     /// Creates a world from a validated map, with the flag as the enemies' destination.
     pub fn new(map: Map) -> Self {
-        let flow_field = FlowField::compute_from_terrain(map.grid(), map.flag())
-            .expect("Validated map must have a valid flow field towards the flag");
         let occupancy = OccupancyGrid::new(map.grid());
+        let movement_cost = |position| Self::movement_cost(&map, &occupancy, position);
+        let navigation = Navigation::new(map.grid(), map.flag(), movement_cost)
+            .expect("Validated map must have valid navigation towards the flag");
+
         Self {
             map,
             entities: EntityStore::default(),
-            flow_field,
+            navigation,
             occupancy,
         }
     }
@@ -101,7 +107,7 @@ impl World {
         if !tile.is_walkable() {
             return Err(SpawnError::UnwalkableTile);
         }
-        if !self.flow_field.is_reachable(position) {
+        if !self.navigation.is_reachable(position) {
             return Err(SpawnError::NoPathToDestination);
         }
 
@@ -111,9 +117,9 @@ impl World {
     }
 
     /// Returns terrain traversal cost, treating occupied tiles as blocked.
-    fn movement_cost(&self, position: TilePosition) -> Option<u32> {
-        let tile = self.map.grid().get(position)?;
-        if self.occupancy.get(position).is_some() {
+    fn movement_cost(map: &Map, occupancy: &OccupancyGrid, position: TilePosition) -> Option<u32> {
+        let tile = map.grid().get(position)?;
+        if occupancy.get(position).is_some() {
             return None;
         }
         tile.movement_cost()
@@ -128,24 +134,34 @@ impl World {
             if Some(position) == additional_blocked_tile {
                 return None;
             }
-            self.movement_cost(position)
+            Self::movement_cost(&self.map, &self.occupancy, position)
         })
     }
 
-    /// Installs a new flow field and revalidates existing enemy waypoints.
-    fn replace_flow_field(&mut self, new_flow_field: FlowField) {
-        self.flow_field = new_flow_field;
-        for (_, enemy) in self.entities.iter_mut::<Enemy>() {
-            enemy.revalidate_waypoint(&self.flow_field);
-        }
+    /// Installs a new flow field for the current occupancy.
+    fn rebuild_navigation(&mut self, new_flow_field: FlowField) {
+        self.navigation.rebuild(new_flow_field);
     }
 
     /// Removes dead enemies and advances movement by the given time in seconds.
     pub fn update(&mut self, tick_duration: f32) {
-        self.entities.retain::<Enemy>(|_, enemy| enemy.is_alive());
-        for (_, enemy) in self.entities.iter_mut::<Enemy>() {
-            enemy.follow_path(&self.flow_field, tick_duration, self.map.grid());
+        assert!(
+            tick_duration.is_finite() && tick_duration >= 0.0,
+            "Tick duration must be finite and non-negative, got {tick_duration}"
+        );
+
+        if tick_duration == 0.0 {
+            return;
         }
+
+        self.entities.retain::<Enemy>(|_, enemy| enemy.is_alive());
+
+        self.navigation.update_movement(
+            Enemy::storage_mut(&mut self.entities).values_as_mut_slice(),
+            self.map.grid(),
+            |position| Self::movement_cost(&self.map, &self.occupancy, position),
+            tick_duration,
+        );
     }
 }
 

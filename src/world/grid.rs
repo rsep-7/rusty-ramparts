@@ -31,6 +31,14 @@ impl<T> IndexMut<TilePosition> for Grid<T> {
     }
 }
 
+impl<'a, T> IntoIterator for &'a mut Grid<T> {
+    type Item = &'a mut T;
+    type IntoIter = std::slice::IterMut<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.cells.iter_mut()
+    }
+}
+
 impl<T> Grid<T> {
     /// Creates a grid of the given size, filled with the given value.
     pub fn new(width: usize, height: usize, initial_value: T) -> Self
@@ -81,41 +89,50 @@ impl<T> Grid<T> {
         Ok(())
     }
 
-    /// Returns the positions directly above, right, below and left of `pos`,
-    /// skipping any that lie outside the grid.
+    /// Iterates over all tile positions in row-major order.
+    pub fn positions(&self) -> impl ExactSizeIterator<Item = TilePosition> {
+        (0..self.cells.len()).map(|index| self.position_of(index).unwrap())
+    }
+
+    /// Returns in-bounds orthogonal neighbours, including diagonals when enabled.
     ///
-    /// Returns no positions if `pos` itself lies outside the grid.
-    pub fn neighbours(&self, pos: TilePosition) -> impl Iterator<Item = TilePosition> {
-        let candidates = if self.contains(pos) {
-            [
-                // Top cell
-                pos.row.checked_sub(1).map(|row| TilePosition {
-                    column: pos.column,
-                    row,
-                }),
-                // Right cell
-                pos.column.checked_add(1).map(|column| TilePosition {
-                    column,
-                    row: pos.row,
-                }),
-                // Bottom cell
-                pos.row.checked_add(1).map(|row| TilePosition {
-                    column: pos.column,
-                    row,
-                }),
-                // Left cell
-                pos.column.checked_sub(1).map(|column| TilePosition {
-                    column,
-                    row: pos.row,
-                }),
-            ]
+    /// Returns no positions if `position` itself lies outside the grid.
+    pub fn neighbours(
+        &self,
+        position: TilePosition,
+        diagonal: bool,
+    ) -> impl Iterator<Item = TilePosition> {
+        #[rustfmt::skip]
+        const ALL_NEIGHBORS: [(isize, isize); 8] = [
+            (-1, -1), (-1, 0), (-1, 1),
+            ( 0, -1),          ( 0, 1),
+            ( 1, -1), ( 1, 0), ( 1, 1),
+        ];
+
+        #[rustfmt::skip]
+        const ORTHOGONAL_NEIGHBORS: [(isize, isize); 4] = [
+                      (-1, 0),
+            ( 0, -1),          ( 0, 1),
+                      ( 1, 0),
+        ];
+
+        let offsets: &[(isize, isize)] = if !self.contains(position) {
+            &[]
+        } else if diagonal {
+            &ALL_NEIGHBORS
         } else {
-            [None; 4]
+            &ORTHOGONAL_NEIGHBORS
         };
-        candidates
-            .into_iter()
-            .flatten()
-            .filter(|&candidate| self.contains(candidate))
+
+        offsets
+            .iter()
+            .filter_map(move |&(row, column)| {
+                Some(TilePosition {
+                    row: position.row.checked_add_signed(row)?,
+                    column: position.column.checked_add_signed(column)?,
+                })
+            })
+            .filter(move |candidate| self.contains(*candidate))
     }
 
     /// Converts a position to its index in `cells`, or `None` if it lies outside the grid.
@@ -240,6 +257,19 @@ mod tests {
         assert_eq!(Grid::new(0, 2, 0u8).position_of(0), None);
     }
 
+    fn assert_neighbours(
+        grid: &Grid<u8>,
+        position: TilePosition,
+        diagonal: bool,
+        expected: &[TilePosition],
+    ) {
+        let mut actual: Vec<_> = grid.neighbours(position, diagonal).collect();
+        let mut expected = expected.to_vec();
+        actual.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(actual, expected, "{position:?}, diagonal={diagonal}");
+    }
+
     #[test]
     fn neighbours_are_adjacent() {
         let grid = Grid::new(3, 3, 0u8);
@@ -249,16 +279,43 @@ mod tests {
             (pos(2, 2), &[pos(2, 1), pos(1, 2)][..]),
             (pos(1, 0), &[pos(2, 0), pos(1, 1), pos(0, 0)][..]),
         ] {
-            assert!(
-                grid.neighbours(position).eq(expected.iter().copied()),
-                "{position:?}"
-            );
+            assert_neighbours(&grid, position, false, expected);
+        }
+    }
+
+    #[test]
+    fn neighbours_include_diagonals_when_enabled() {
+        let grid = Grid::new(3, 3, 0u8);
+        for (position, expected) in [
+            (
+                pos(1, 1),
+                &[
+                    pos(0, 0),
+                    pos(1, 0),
+                    pos(2, 0),
+                    pos(0, 1),
+                    pos(2, 1),
+                    pos(0, 2),
+                    pos(1, 2),
+                    pos(2, 2),
+                ][..],
+            ),
+            (pos(0, 0), &[pos(1, 0), pos(0, 1), pos(1, 1)][..]),
+            (pos(2, 2), &[pos(1, 1), pos(2, 1), pos(1, 2)][..]),
+            (
+                pos(1, 0),
+                &[pos(0, 0), pos(2, 0), pos(0, 1), pos(1, 1), pos(2, 1)][..],
+            ),
+        ] {
+            assert_neighbours(&grid, position, true, expected);
         }
     }
 
     #[test]
     fn position_outside_grid_returns_no_neighbours() {
         let grid = Grid::new(3, 3, 0u8);
-        assert!(grid.neighbours(pos(3, 1)).next().is_none());
+        for diagonal in [false, true] {
+            assert!(grid.neighbours(pos(3, 1), diagonal).next().is_none());
+        }
     }
 }

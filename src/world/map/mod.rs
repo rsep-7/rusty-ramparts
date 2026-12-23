@@ -23,7 +23,7 @@
 //! and one flag on walkable tiles, connected by a walkable path.
 
 use super::TilePosition;
-use super::pathfinding::FlowField;
+use super::navigation::FlowField;
 use super::terrain::{TerrainGrid, Tile};
 use serde::Deserialize;
 use std::collections::HashMap;

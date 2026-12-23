@@ -1,19 +1,19 @@
+use macroquad::math::Vec2;
 use slotmap::DenseSlotMap;
 
 use crate::world::{
     TilePosition,
     coordinates::WorldPosition,
     entities::{entity::Entity, id::EnemyKey, store::EntityStore},
-    pathfinding::{FlowCell, FlowField},
     terrain::TerrainGrid,
 };
 
 /// An enemy that follows the flow field towards its destination.
 pub struct Enemy {
     position: WorldPosition,
+    velocity: Vec2,
     health: Health,
     base_speed: MovementSpeed,
-    waypoint: Option<TilePosition>,
 }
 
 impl Entity for Enemy {
@@ -37,9 +37,9 @@ impl Enemy {
     ) -> Self {
         Self {
             position: position.center(),
+            velocity: Vec2::ZERO,
             health,
             base_speed,
-            waypoint: None,
         }
     }
 
@@ -47,114 +47,37 @@ impl Enemy {
         self.position
     }
 
+    /// Returns the actual velocity in world units per second.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub fn velocity(&self) -> Vec2 {
+        self.velocity
+    }
+
+    pub(in crate::world) fn is_alive(&self) -> bool {
+        !self.health.is_depleted()
+    }
+
+    /// Returns the collision radius in world units.
+    pub fn radius(&self) -> f32 {
+        0.25
+    }
+
     // Used by combat once it is integrated.
     #[cfg_attr(not(test), expect(dead_code))]
     pub(in crate::world) fn take_damage(&mut self, damage: u32) {
         self.health.take_damage(damage);
     }
-    pub(in crate::world) fn is_alive(&self) -> bool {
-        !self.health.is_depleted()
+
+    /// Returns the terrain-adjusted speed limit, or `None` outside walkable terrain.
+    pub fn max_speed(&self, terrain_grid: &TerrainGrid) -> Option<MovementSpeed> {
+        self.effective_speed(terrain_grid, self.position().to_tile_position()?)
     }
 
-    /// Advances at the given speed and returns the unused time in seconds.
-    fn advance_towards(
-        &mut self,
-        destination: WorldPosition,
-        time_budget: f32,
-        effective_speed: MovementSpeed,
-    ) -> f32 {
-        assert!(
-            time_budget.is_finite() && time_budget >= 0.0,
-            "Delta time must be finite and non-negative, got {time_budget}"
-        );
-
-        if effective_speed.0 == 0.0 {
-            return 0.0;
-        }
-
-        let mut distance_budget = effective_speed.0 * time_budget;
-
-        (self.position, distance_budget) = self.position.move_towards(destination, distance_budget);
-        distance_budget / effective_speed.0 // time_remaining
-    }
-
-    /// Follows tile-center waypoints within the tick budget in seconds.
-    pub(in crate::world) fn follow_path(
-        &mut self,
-        flow_field: &FlowField,
-        tick_duration: f32,
-        terrain_grid: &TerrainGrid,
-    ) {
-        let mut time_budget = tick_duration;
-        while time_budget > 0.0 {
-            self.waypoint = self.waypoint.or_else(|| self.next_waypoint(flow_field));
-
-            let Some(waypoint) = self.waypoint else {
-                return;
-            };
-
-            let Some((destination, effective_speed)) =
-                self.next_movement_segment(terrain_grid, waypoint)
-            else {
-                return;
-            };
-
-            time_budget = self.advance_towards(destination, time_budget, effective_speed);
-
-            if self.position == waypoint.center() {
-                self.waypoint = None;
-            }
-        }
-    }
-
-    fn next_waypoint(&self, flow_field: &FlowField) -> Option<TilePosition> {
-        let terrain_position = self.position.to_tile_position()?;
-        match flow_field.get(terrain_position)? {
-            FlowCell::Next(next) => Some(next),
-            FlowCell::Unreachable | FlowCell::Destination => None,
-        }
-    }
-
-    /// Keeps reachable waypoints; otherwise redirects the enemy to its current tile center.
-    pub(in crate::world) fn revalidate_waypoint(&mut self, flow_field: &FlowField) {
-        let Some(waypoint) = self.waypoint else {
-            return;
-        };
-
-        if flow_field.is_reachable(waypoint) {
-            return;
-        }
-
-        let tile_position = self
-            .position
-            .to_tile_position()
-            .expect("Enemy position must be convertible to a tile position");
-        self.waypoint = Some(tile_position);
-    }
-
-    /// Splits movement at tile boundaries so each segment uses its own terrain speed.
-    fn next_movement_segment(
-        &self,
-        terrain_grid: &TerrainGrid,
-        waypoint: TilePosition,
-    ) -> Option<(WorldPosition, MovementSpeed)> {
-        let current_tile = self.position.to_tile_position()?;
-        let waypoint_center = waypoint.center();
-        let distance_to_waypoint = self.position.distance_to(waypoint_center);
-
-        let (destination, terrain_position) = if distance_to_waypoint > 0.5 {
-            (
-                current_tile.center().midpoint(waypoint_center),
-                current_tile,
-            )
-        } else {
-            (waypoint_center, waypoint)
-        };
-
-        Some((
-            destination,
-            self.effective_speed(terrain_grid, terrain_position)?,
-        ))
+    /// Advances the position using the supplied velocity and tick duration in seconds.
+    /// The caller must ensure the movement is valid; panics if the position becomes non-finite.
+    pub fn apply_velocity(&mut self, velocity: Vec2, tick_duration: f32) {
+        self.position = self.position.offset_by(velocity * tick_duration).unwrap();
+        self.velocity = velocity;
     }
 
     fn effective_speed(
@@ -179,6 +102,10 @@ impl MovementSpeed {
             return None;
         }
         Some(Self(movement_speed))
+    }
+
+    pub fn as_f32(&self) -> f32 {
+        self.0
     }
 
     /// Scales the speed; panics if the multiplier or result is invalid.
@@ -212,6 +139,64 @@ impl Health {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn max_speed_respects_terrain() {
+        use crate::world::terrain::Tile;
+
+        let mut grid = TerrainGrid::new(2, 1, Tile::Grass);
+        grid[TilePosition { column: 1, row: 0 }] = Tile::Swamp;
+        let mut enemy = Enemy::new(
+            TilePosition { column: 0, row: 0 },
+            Health::new(100),
+            MovementSpeed::new(2.0).unwrap(),
+        );
+
+        for (position, expected) in [(0.75, 2.0), (1.0, 1.0), (1.25, 1.0), (0.5, 2.0)] {
+            enemy.position = WorldPosition::new(position, 0.5).unwrap();
+            assert_eq!(enemy.max_speed(&grid).unwrap().as_f32(), expected);
+        }
+    }
+
+    #[test]
+    fn enemy_reaches_destination_despite_near_corner_rounding() {
+        use crate::world::terrain::Tile;
+
+        let mut grid = TerrainGrid::new(4, 4, Tile::Grass);
+        grid[TilePosition { column: 3, row: 1 }] = Tile::Rock;
+        let destination = TilePosition { column: 3, row: 0 };
+        let mut world = crate::world::World::with_flag(grid, destination).unwrap();
+        let key = world
+            .spawn_enemy(
+                TilePosition { column: 0, row: 3 },
+                Health::new(100),
+                MovementSpeed::new(0.7).unwrap(),
+            )
+            .unwrap();
+        // Start one f32 representable step off the tile center.
+        world.entities_mut().get_mut(key).unwrap().position =
+            WorldPosition::new(0.5, 3.5_f32.next_down()).unwrap();
+
+        for _ in 0..1200 {
+            world.update(1.0 / 60.0);
+            let position = world.entities().get(key).unwrap().position();
+            let tile = position.to_tile_position().unwrap();
+            assert!(
+                world
+                    .terrain_grid()
+                    .get(tile)
+                    .is_some_and(|tile| tile.is_walkable()),
+                "Enemy entered blocked tile {tile:?}"
+            );
+            if position
+                .as_vec2()
+                .abs_diff_eq(destination.center().as_vec2(), 1e-5)
+            {
+                return;
+            }
+        }
+        panic!("Enemy failed to reach the destination");
+    }
 
     #[test]
     fn movement_speed_rejects_invalid_values() {

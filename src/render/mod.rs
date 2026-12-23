@@ -24,8 +24,6 @@ const HOVER_OUTLINE: Color = Color::new(1.0, 1.0, 1.0, 0.8);
 
 /// Placeholder color for enemies.
 const ENEMY_COLOR: Color = RED;
-/// Enemy radius as a fraction of the tile size.
-const ENEMY_RADIUS_FACTOR: f32 = 0.3;
 
 /// Returns a placeholder color for the tile type, until the actual sprites are rendered.
 fn tile_color(tile: Tile) -> Color {
@@ -140,11 +138,10 @@ fn draw_grid(grid: &TerrainGrid, transform: &WorldTransform) {
 
 /// Draws every active enemy as a placeholder circle at its current position.
 fn draw_enemies(world: &World, transform: &WorldTransform) {
-    let radius = transform.pixels_per_tile() * ENEMY_RADIUS_FACTOR;
-
     for (_, enemy) in world.entities().iter::<Enemy>() {
         if let Some(center) = transform.world_to_canvas(enemy.position()) {
             let center = center.as_vec2();
+            let radius = transform.pixels_per_tile() * enemy.radius();
             draw_circle(center.x, center.y, radius, ENEMY_COLOR);
         }
     }
