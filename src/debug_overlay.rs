@@ -5,6 +5,7 @@
 
 use crate::{
     app::AppState,
+    canvas::CANVAS_HEIGHT,
     world::{Enemy, Tower},
 };
 use macroquad::prelude::*;
@@ -13,7 +14,7 @@ use macroquad::prelude::*;
 const FONT_SIZE: f32 = 20.0;
 /// Vertical distance between two lines in pixels.
 const LINE_HEIGHT: f32 = 22.0;
-/// Distance from the window edge and inner padding in pixels.
+/// Distance from the canvas edge and inner padding in pixels.
 const MARGIN: f32 = 10.0;
 /// Semi-transparent background behind the text.
 const BACKGROUND: Color = Color::new(0.0, 0.0, 0.0, 0.6);
@@ -63,16 +64,15 @@ impl FrameStats {
 }
 
 /// Draws the overlay in the bottom left corner.
-pub fn draw(state: &AppState, frame_stats: &FrameStats) {
-    let (mouse_x, mouse_y) = mouse_position();
+pub fn draw(state: &AppState, frame_stats: &FrameStats, cursor: Vec2) {
     let mut lines = vec![
         format!("FPS: {:.0}", frame_stats.fps()),
         format!(
             "Frame time: {:.1} ms",
             frame_stats.average_frame_time() * 1000.0
         ),
-        format!("Mouse: {:.0}, {:.0}", mouse_x, mouse_y),
-        format!("Screen: {:.0} x {:.0}", screen_width(), screen_height()),
+        format!("Mouse: {:.0}, {:.0}", cursor.x, cursor.y),
+        format!("Window: {:.0} x {:.0}", screen_width(), screen_height()),
         format!("DPI scale: {:.2}", screen_dpi_scale()),
     ];
 
@@ -101,7 +101,7 @@ pub fn draw(state: &AppState, frame_stats: &FrameStats) {
         .fold(0.0, f32::max);
     let box_width = text_width + 2.0 * MARGIN;
     let box_height = lines.len() as f32 * LINE_HEIGHT + MARGIN;
-    let box_y = screen_height() - box_height - MARGIN;
+    let box_y = CANVAS_HEIGHT - box_height - MARGIN;
 
     draw_rectangle(MARGIN, box_y, box_width, box_height, BACKGROUND);
     for (i, line) in lines.iter().enumerate() {

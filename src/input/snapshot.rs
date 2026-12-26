@@ -4,6 +4,8 @@ use macroquad::input::{
 use macroquad::math::Vec2;
 use std::collections::HashSet;
 
+use crate::canvas::window_to_canvas;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum PhysicalInput {
     Keyboard(KeyCode),
@@ -41,5 +43,8 @@ pub(super) fn capture() -> InputSnapshot {
         .filter(|&button| is_mouse_button_pressed(button))
         .map(PhysicalInput::Mouse);
 
-    InputSnapshot::new(keys.chain(mouse).collect(), Vec2::from(mouse_position()))
+    InputSnapshot::new(
+        keys.chain(mouse).collect(),
+        window_to_canvas(Vec2::from(mouse_position())),
+    )
 }

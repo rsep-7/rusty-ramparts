@@ -4,6 +4,7 @@
 
 mod action;
 mod app;
+mod canvas;
 mod debug_overlay;
 mod input;
 mod render;
