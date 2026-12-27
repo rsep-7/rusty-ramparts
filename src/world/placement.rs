@@ -1,6 +1,9 @@
 use crate::world::{
     Enemy, FlowField, TilePosition, Tower, TowerKey, TowerType, World,
-    entities::{barricade::Barricade, id::BarricadeKey},
+    entities::{
+        barricade::Barricade,
+        id::{BarricadeKey, BuildingId},
+    },
 };
 
 /// Why a building could not be placed.
@@ -11,17 +14,19 @@ pub enum PlacementError {
     InvalidTerrain,
     ReservedTile,
     PathBlocked,
+    InsufficientFunds,
 }
 
-/// Building type used for placement validation.
+/// Building types that can be selected and placed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BuildingKind {
-    Tower,
+    Tower(TowerType),
     Barricade,
 }
 
 impl World {
-    /// Checks placement rules without modifying the world or validating paths.
-    pub fn validate_placement(
+    /// Checks placement rules and affordability without modifying the world or validating paths.
+    pub(super) fn validate_tile_and_affordability(
         &self,
         position: TilePosition,
         building: BuildingKind,
@@ -41,13 +46,20 @@ impl World {
         }
 
         let buildable = match building {
-            BuildingKind::Tower => tile.can_build_tower(),
+            BuildingKind::Tower(_) => tile.can_build_tower(),
             BuildingKind::Barricade => tile.can_build_barricade(),
         };
 
         if !buildable {
             return Err(PlacementError::InvalidTerrain);
         }
+
+        let cost = self.building_cost(building);
+
+        if !self.gold_stash.can_afford(cost) {
+            return Err(PlacementError::InsufficientFunds);
+        }
+
         Ok(())
     }
 
@@ -76,13 +88,28 @@ impl World {
         Ok(flow_field)
     }
 
-    /// Places a barricade if all required paths remain reachable and returns its key.
-    #[cfg_attr(not(test), expect(dead_code))]
+    /// Checks whether the building can be placed on the given tile.
+    ///
+    /// Unlike `validate_tile_and_affordability`, this also checks that a barricade keeps the required path passable.
+    pub fn check_placement(
+        &self,
+        tile_position: TilePosition,
+        building_kind: BuildingKind,
+    ) -> Result<(), PlacementError> {
+        self.validate_tile_and_affordability(tile_position, building_kind)?;
+        if building_kind == BuildingKind::Barricade {
+            self.validate_barricade_path(tile_position)?;
+        }
+        Ok(())
+    }
+
+    /// Places an affordable barricade if all required paths remain reachable, pays its cost and returns its key.
     pub fn place_barricade(
         &mut self,
         position: TilePosition,
     ) -> Result<BarricadeKey, PlacementError> {
-        self.validate_placement(position, BuildingKind::Barricade)?;
+        let cost = self.building_cost(BuildingKind::Barricade);
+        self.validate_tile_and_affordability(position, BuildingKind::Barricade)?;
         let new_flow_field = self.validate_barricade_path(position)?;
 
         let barricade_key = self.entities.insert(Barricade::new(position));
@@ -91,11 +118,13 @@ impl World {
             .expect("Validated barricade position must be available");
 
         self.replace_flow_field(new_flow_field);
+        self.gold_stash
+            .spend(cost)
+            .expect("Validated barricade placement must be affordable");
         Ok(barricade_key)
     }
 
     /// Removes a barricade and updates navigation, or returns `None` if the key is invalid.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn remove_barricade(&mut self, key: BarricadeKey) -> Option<Barricade> {
         let barricade = self.entities.remove(key)?;
         assert_eq!(
@@ -112,23 +141,24 @@ impl World {
         Some(barricade)
     }
 
-    /// Places a tower on a valid, unoccupied tile and returns its key.
-    #[cfg_attr(not(test), expect(dead_code))]
+    /// Places a tower on a valid, unoccupied, affordable tile, pays its cost and returns its key.
     pub fn place_tower(
         &mut self,
-        position: TilePosition,
+        tile_position: TilePosition,
         tower_type: TowerType,
     ) -> Result<TowerKey, PlacementError> {
-        self.validate_placement(position, BuildingKind::Tower)?;
-        let tower_key = self.entities.insert(Tower::new(position, tower_type));
+        self.validate_tile_and_affordability(tile_position, BuildingKind::Tower(tower_type))?;
+        let tower_key = self.entities.insert(Tower::new(tile_position, tower_type));
         self.occupancy
-            .occupy(position, tower_key.into())
+            .occupy(tile_position, tower_key.into())
             .expect("Validated tower position must be available");
+        self.gold_stash
+            .spend(self.building_cost(BuildingKind::Tower(tower_type)))
+            .expect("Validated tower placement must be affordable");
         Ok(tower_key)
     }
 
     /// Removes a tower and releases its tile, or returns `None` if the key is invalid.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn remove_tower(&mut self, key: TowerKey) -> Option<Tower> {
         let tower = self.entities.remove(key)?;
         assert_eq!(
@@ -139,5 +169,20 @@ impl World {
             "Occupancy entry must match the removed tower key"
         );
         Some(tower)
+    }
+
+    /// Removes the building on the given `tile_position` and returns its kind, or `None` if it's empty or out of bounds.
+    pub fn remove_building(&mut self, tile_position: TilePosition) -> Option<BuildingKind> {
+        match self.occupancy.get(tile_position) {
+            Some(BuildingId::Tower(tower_key)) => {
+                let tower = self.remove_tower(tower_key)?;
+                Some(BuildingKind::Tower(tower.tower_type()))
+            }
+            Some(BuildingId::Barricade(barricade_key)) => {
+                self.remove_barricade(barricade_key)?;
+                Some(BuildingKind::Barricade)
+            }
+            None => None,
+        }
     }
 }
