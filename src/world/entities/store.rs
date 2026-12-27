@@ -35,7 +35,6 @@ impl EntityStore {
     }
 
     /// Removes an entity by its key from this store, or returns `None` if it is absent.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(in crate::world) fn remove<K: EntityKey>(&mut self, key: K) -> Option<K::Entity> {
         K::Entity::storage_mut(self).remove(key)
     }

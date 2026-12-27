@@ -494,7 +494,7 @@ fn creates_all_tower_types() {
         TowerType::Wizard,
     ] {
         assert_eq!(
-            world.validate_placement(position, BuildingKind::Tower(tower_type)),
+            world.validate_tile_and_affordability(position, BuildingKind::Tower(tower_type)),
             Ok(())
         );
         assert_eq!(world.occupancy.get(position), None);
@@ -723,4 +723,57 @@ fn blocked_barricade_keeps_gold() {
         Err(PlacementError::PathBlocked)
     );
     assert_eq!(world.gold_stash().amount(), before);
+}
+
+#[test]
+fn check_placement_rejects_path_blocking_barricades() {
+    use super::placement::{BuildingKind, PlacementError};
+
+    let portal = TilePosition { column: 0, row: 0 };
+    let blocked = TilePosition { column: 1, row: 0 };
+    let flag = TilePosition { column: 2, row: 0 };
+    let map = Map::new(TerrainGrid::new(3, 1, Tile::Grass), portal, flag).unwrap();
+    let world = World::new(map);
+
+    assert_eq!(
+        world.validate_tile_and_affordability(blocked, BuildingKind::Barricade),
+        Ok(())
+    );
+    assert_eq!(
+        world.check_placement(blocked, BuildingKind::Barricade),
+        Err(PlacementError::PathBlocked)
+    );
+}
+
+#[test]
+fn remove_building_removes_towers_and_barricades() {
+    use super::placement::BuildingKind;
+
+    let portal = TilePosition { column: 0, row: 0 };
+    let flag = TilePosition { column: 2, row: 0 };
+    let barricade = TilePosition { column: 1, row: 0 };
+    let tower = TilePosition { column: 0, row: 2 };
+    let mut grid = TerrainGrid::new(3, 3, Tile::Grass);
+    grid[tower] = Tile::Rock;
+    let mut world = World::new(Map::new(grid, portal, flag).unwrap());
+    world.place_barricade(barricade).unwrap();
+    world.place_tower(tower, TowerType::Archer).unwrap();
+    let gold = world.gold_stash().amount();
+
+    assert_eq!(
+        world.remove_building(tower),
+        Some(BuildingKind::Tower(TowerType::Archer))
+    );
+    assert_eq!(
+        world.remove_building(barricade),
+        Some(BuildingKind::Barricade)
+    );
+    assert_eq!(world.occupancy.get(tower), None);
+    assert_eq!(world.occupancy.get(barricade), None);
+    assert_eq!(world.remove_building(tower), None);
+    assert_eq!(
+        world.remove_building(TilePosition { column: 9, row: 9 }),
+        None
+    );
+    assert_eq!(world.gold_stash().amount(), gold);
 }

@@ -100,6 +100,12 @@ impl WorldTransform {
     pub fn pixels_per_tile(&self) -> f32 {
         self.pixels_per_tile
     }
+
+    /// Returns the tile beneath the cursor, or `None` if the cursor is outside the map.
+    pub fn cursor_tile(&self, cursor: Vec2) -> Option<TilePosition> {
+        let canvas_position = CanvasPosition::new(cursor.x, cursor.y)?;
+        self.canvas_to_tile(canvas_position)
+    }
 }
 
 /// Returns the largest tile size at which the grid fits into `area`.

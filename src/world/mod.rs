@@ -13,12 +13,14 @@ pub mod terrain;
 pub use coordinates::{TilePosition, WorldPosition};
 use economy::{GoldStash, STARTING_GOLD};
 pub use entities::{
+    barricade::Barricade,
     enemy::{Enemy, Health, MovementSpeed},
     id::{EnemyKey, TowerKey},
     store::EntityStore,
     tower::{Tower, TowerType},
 };
 use map::Map;
+pub use placement::{BuildingKind, PlacementError};
 use terrain::TerrainGrid;
 
 use crate::world::{occupancy::OccupancyGrid, pathfinding::FlowField};
@@ -31,7 +33,7 @@ pub enum SpawnError {
     NoPathToDestination,
 }
 
-/// Owns the map, its navigation data and active entities.
+/// Owns the map, its navigation and occupancy data, active entities and the player's gold.
 pub struct World {
     map: Map,
     entities: EntityStore,
@@ -61,7 +63,6 @@ impl World {
     }
 
     /// Returns the gold stash.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn gold_stash(&self) -> &GoldStash {
         &self.gold_stash
     }
@@ -82,8 +83,7 @@ impl World {
         self.map.grid()
     }
 
-    // Used by the upcoming wave/spawn logic.
-    #[cfg_attr(not(test), expect(dead_code))]
+    /// Returns the tile position of the portal.
     pub fn portal(&self) -> TilePosition {
         self.map.portal()
     }

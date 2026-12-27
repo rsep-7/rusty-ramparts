@@ -72,7 +72,7 @@ impl WorldPosition {
 }
 
 /// Tile position on the grid, counted from the top-left corner, starting with 0.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TilePosition {
     pub column: usize,
     pub row: usize,

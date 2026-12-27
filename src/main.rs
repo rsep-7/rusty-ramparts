@@ -11,10 +11,12 @@ mod render;
 mod session;
 mod world;
 
+use crate::action::Action;
 use crate::input::{InputBindings, process_input};
+use crate::render::{CursorTarget, cursor_target};
 use macroquad::prelude::*;
 
-use crate::app::App;
+use crate::app::{App, AppState};
 use crate::debug_overlay::FrameStats;
 use crate::render::draw;
 
@@ -54,7 +56,13 @@ async fn main() {
     while app.is_running() {
         // 1. Input
         let input = process_input(app.state(), &input_bindings);
-        app.handle_actions(input.actions);
+        let cursor_target = match app.state() {
+            AppState::InGame(session) => {
+                cursor_target(session.world().terrain_grid(), input.cursor)
+            }
+            _ => None,
+        };
+        app.handle_actions(convert_cursor_interaction(input.actions, cursor_target));
 
         if !app.is_running() {
             break;
@@ -75,10 +83,28 @@ async fn main() {
     }
 }
 
+/// Replaces each cursor action (`CursorInteract`, `CursorRemove`) with the concrete action
+/// for the target beneath the cursor, or drops it if there is no target.
+fn convert_cursor_interaction(actions: Vec<Action>, target: Option<CursorTarget>) -> Vec<Action> {
+    actions
+        .into_iter()
+        .filter_map(|action| match action {
+            Action::CursorInteract => {
+                target.map(|CursorTarget::Tile(tile_position)| Action::Place(tile_position))
+            }
+            Action::CursorRemove => {
+                target.map(|CursorTarget::Tile(tile_position)| Action::Remove(tile_position))
+            }
+            _ => Some(action),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::canvas::{CANVAS_HEIGHT, CANVAS_WIDTH};
+    use crate::world::TilePosition;
 
     /// The camera stretches the canvas to the window, so a different aspect ratio would distort it.
     #[test]
@@ -88,6 +114,29 @@ mod tests {
         assert_eq!(
             conf.window_width as f32 * CANVAS_HEIGHT,
             conf.window_height as f32 * CANVAS_WIDTH
+        );
+    }
+
+    #[test]
+    fn cursor_actions_resolve_to_the_tile_beneath_the_cursor() {
+        let tile_position = TilePosition { column: 1, row: 2 };
+        let actions = vec![
+            Action::CursorInteract,
+            Action::ToggleDebugOverlay,
+            Action::CursorRemove,
+        ];
+
+        assert_eq!(
+            convert_cursor_interaction(actions.clone(), Some(CursorTarget::Tile(tile_position))),
+            vec![
+                Action::Place(tile_position),
+                Action::ToggleDebugOverlay,
+                Action::Remove(tile_position)
+            ]
+        );
+        assert_eq!(
+            convert_cursor_interaction(actions, None),
+            vec![Action::ToggleDebugOverlay]
         );
     }
 }
