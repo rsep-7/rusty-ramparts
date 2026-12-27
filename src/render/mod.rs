@@ -29,6 +29,8 @@ const HOVER_OUTLINE: Color = Color::new(1.0, 1.0, 1.0, 0.8);
 const PLACEABLE_HOVER_OUTLINE: Color = Color::new(0.3, 0.85, 0.4, 0.8);
 const NOT_PLACEABLE_HOVER_OUTLINE: Color = Color::new(0.9, 0.25, 0.25, 0.8);
 
+const HOVER_LABEL_FONT_SIZE: f32 = 16.0;
+
 /// Placeholder color for enemies.
 const ENEMY_COLOR: Color = RED;
 /// Enemy radius as a fraction of the tile size.
@@ -274,11 +276,17 @@ fn draw_hovered_tile(
         draw_rectangle(corner.x, corner.y, size, size, fill_color);
         draw_rectangle_lines(corner.x, corner.y, size, size, 3.0, outline_color);
         if let Some(label) = label {
+            let label_width = measure_text(&label, None, HOVER_LABEL_FONT_SIZE as u16, 1.0).width;
+            let label_x = if corner.x + size * 1.1 + label_width > CANVAS_WIDTH {
+                corner.x - size * 0.1 - label_width
+            } else {
+                corner.x + size * 1.1
+            };
             draw_text(
                 label,
-                corner.x + size * 1.1,
+                label_x,
                 corner.y + 12.0,
-                16.0,
+                HOVER_LABEL_FONT_SIZE,
                 outline_color,
             );
         }
