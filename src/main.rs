@@ -4,6 +4,7 @@
 
 mod action;
 mod app;
+mod canvas;
 mod debug_overlay;
 mod input;
 mod render;
@@ -71,5 +72,22 @@ async fn main() {
         draw(&app, &frame_stats, input.cursor);
 
         next_frame().await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::canvas::{CANVAS_HEIGHT, CANVAS_WIDTH};
+
+    /// The camera stretches the canvas to the window, so a different aspect ratio would distort it.
+    #[test]
+    fn window_has_same_aspect_ratio_as_canvas() {
+        let conf = window_conf();
+        // Cross-multiplied to avoid rounding errors from dividing.
+        assert_eq!(
+            conf.window_width as f32 * CANVAS_HEIGHT,
+            conf.window_height as f32 * CANVAS_WIDTH
+        );
     }
 }

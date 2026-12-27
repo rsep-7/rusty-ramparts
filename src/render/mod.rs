@@ -4,6 +4,7 @@ mod transformation;
 
 use crate::{
     app::{App, AppState},
+    canvas::{CANVAS_HEIGHT, CANVAS_WIDTH, new_camera},
     debug_overlay::{self, FrameStats},
     render::transformation::{CanvasPosition, WorldTransform},
     session::{GameSession, SessionState},
@@ -37,9 +38,9 @@ fn tile_color(tile: Tile) -> Color {
     }
 }
 
-/// Returns the screen area that is reserved for the map.
+/// Returns the canvas area that is reserved for the map.
 fn map_area() -> Rect {
-    Rect::new(0.0, 0.0, screen_width(), screen_height() - HUD_HEIGHT)
+    Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT - HUD_HEIGHT)
 }
 
 /// Returns the `WorldTransform` that is used to draw the grid and map area.
@@ -47,27 +48,23 @@ fn world_transform(grid: &TerrainGrid) -> WorldTransform {
     WorldTransform::fit(grid, map_area())
 }
 
-/// Returns the screen area that is reserved for the HUD.
+/// Returns the canvas area that is reserved for the HUD.
 fn hud_area() -> Rect {
-    Rect::new(
-        0.0,
-        screen_height() - HUD_HEIGHT,
-        screen_width(),
-        HUD_HEIGHT,
-    )
+    Rect::new(0.0, CANVAS_HEIGHT - HUD_HEIGHT, CANVAS_WIDTH, HUD_HEIGHT)
 }
 
 /// Renders the current application state without modifying gameplay data.
 ///
 /// Does nothing when the application is exiting.
 pub fn draw(app: &App, frame_stats: &FrameStats, cursor: Vec2) {
+    set_camera(&new_camera());
     match app.state() {
         AppState::MainMenu => draw_main_menu(),
         AppState::InGame(session) => draw_session(session, cursor),
         AppState::Exiting => return,
     }
     if app.is_debug_overlay_visible() {
-        debug_overlay::draw(app.state(), frame_stats);
+        debug_overlay::draw(app.state(), frame_stats, cursor);
     }
 }
 
@@ -105,8 +102,8 @@ fn draw_session(session: &GameSession, cursor: Vec2) {
             draw_rectangle(
                 0.0,
                 0.0,
-                screen_width(),
-                screen_height(),
+                CANVAS_WIDTH,
+                CANVAS_HEIGHT,
                 Color::new(0.0, 0.0, 0.0, 0.5),
             );
             draw_text("PAUSED", 20.0, 40.0, 40.0, WHITE);
@@ -121,7 +118,7 @@ fn draw_session(session: &GameSession, cursor: Vec2) {
     }
 }
 
-/// Draws every tile of the grid, scaled to fit and centered in the map screen area.
+/// Draws every tile of the grid, scaled to fit and centered in the map area.
 fn draw_grid(grid: &TerrainGrid, transform: &WorldTransform) {
     let size = transform.pixels_per_tile();
 
