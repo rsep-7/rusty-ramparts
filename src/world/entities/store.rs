@@ -55,4 +55,15 @@ impl EntityStore {
     ) -> impl ExactSizeIterator<Item = (E::Key, &mut E)> {
         E::storage_mut(self).iter_mut()
     }
+
+    /// Borrows towers mutably and enemies immutably at the same time,
+    /// so that towers can be updated depending on the enemies.
+    pub(in crate::world) fn towers_mut_and_enemies(
+        &mut self,
+    ) -> (
+        &mut DenseSlotMap<TowerKey, Tower>,
+        &DenseSlotMap<EnemyKey, Enemy>,
+    ) {
+        (&mut self.towers, &self.enemies)
+    }
 }
