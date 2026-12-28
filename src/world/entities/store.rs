@@ -56,14 +56,13 @@ impl EntityStore {
         E::storage_mut(self).iter_mut()
     }
 
-    /// Borrows towers mutably and enemies immutably at the same time,
-    /// so that towers can be updated depending on the enemies.
-    pub(in crate::world) fn towers_mut_and_enemies(
+    /// Borrows towers and enemies mutably at the same time, so that towers can attack enemies.
+    pub(in crate::world) fn towers_mut_and_enemies_mut(
         &mut self,
     ) -> (
         &mut DenseSlotMap<TowerKey, Tower>,
-        &DenseSlotMap<EnemyKey, Enemy>,
+        &mut DenseSlotMap<EnemyKey, Enemy>,
     ) {
-        (&mut self.towers, &self.enemies)
+        (&mut self.towers, &mut self.enemies)
     }
 }
