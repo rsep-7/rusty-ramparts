@@ -57,6 +57,9 @@ async fn main() {
     let mut accumulator: f32 = 0.0;
     let input_bindings = InputBindings::default();
     let mut frame_stats = FrameStats::new();
+    let font = load_ttf_font_from_bytes(include_bytes!("../assets/fonts/Jersey25-Regular.ttf"))
+        .expect("font has to be valid");
+    set_default_font(font);
 
     // Handle input, run app logic in fixed ticks and draw.
     // Logic runs at a fixed tick rate, independent of the display refresh rate.
