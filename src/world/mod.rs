@@ -168,6 +168,9 @@ impl World {
             true
         });
 
+        self.navigation
+            .update_crowd_density(&self.entities, tick_duration);
+
         // All enemies decide based on the same state before any of them moves.
         let velocities = self.navigation.compute_velocities(
             Enemy::storage(&self.entities),

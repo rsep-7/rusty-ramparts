@@ -29,6 +29,14 @@ impl<T> IndexMut<TilePosition> for Grid<T> {
     }
 }
 
+impl<'a, T> IntoIterator for &'a mut Grid<T> {
+    type Item = &'a mut T;
+    type IntoIter = std::slice::IterMut<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.cells.iter_mut()
+    }
+}
+
 impl<T> Grid<T> {
     /// Creates a grid of the given size, filled with the given value.
     pub fn new(width: usize, height: usize, initial_value: T) -> Self

@@ -104,6 +104,27 @@ fn enemy_slows_down_gradually_in_swamp() {
 }
 
 #[test]
+fn enemies_avoid_crowded_tiles() {
+    use super::navigation::FlowCell;
+
+    let mut world = world_from_map(
+        ".....\n\
+         P...F\n\
+         .....",
+    );
+    let (before, crowded) = (tile_pos(1, 1), tile_pos(2, 1));
+    let next_step = |world: &World| world.navigation.flow_cell(before);
+    assert_eq!(next_step(&world), Some(FlowCell::Next(crowded)));
+
+    for _ in 0..10 {
+        spawn_test_enemy(&mut world, crowded, 1.0);
+    }
+    // Enemies are counted once per second.
+    world.update(1.0);
+    assert_ne!(next_step(&world), Some(FlowCell::Next(crowded)));
+}
+
+#[test]
 fn removing_a_barricade_reopens_the_direct_way() {
     use super::navigation::FlowCell;
 

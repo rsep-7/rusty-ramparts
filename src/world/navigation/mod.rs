@@ -1,10 +1,13 @@
+mod crowd_density;
 mod flow_field;
 mod obstacles;
 mod steering;
 
 use crate::world::{
-    Enemy, EnemyKey, TilePosition,
-    navigation::{obstacles::StaticObstacles, steering::PREDICTION_TIME},
+    Enemy, EnemyKey, EntityStore, TilePosition,
+    navigation::{
+        crowd_density::CrowdDensity, obstacles::StaticObstacles, steering::PREDICTION_TIME,
+    },
     physics::Physics,
     terrain::{MovementCosts, TerrainGrid},
 };
@@ -26,6 +29,7 @@ pub struct Navigation {
     flow_field: FlowField,
     movement_costs: MovementCosts,
     obstacles: StaticObstacles,
+    crowd_density: CrowdDensity,
     destination: TilePosition,
 }
 
@@ -34,10 +38,12 @@ impl Navigation {
     pub fn new(destination: TilePosition, movement_costs: MovementCosts) -> Option<Self> {
         let flow_field = FlowField::compute(destination, &movement_costs)?;
         let obstacles = StaticObstacles::new(&movement_costs);
+        let crowd_density = CrowdDensity::new(&movement_costs);
         Some(Self {
             flow_field,
             movement_costs,
             obstacles,
+            crowd_density,
             destination,
         })
     }
@@ -73,12 +79,26 @@ impl Navigation {
         if let Some(tile) = additional_blocked_tile {
             movement_costs[tile] = None;
         }
+        for position in self.movement_costs.positions() {
+            if let Some(cost) = &mut movement_costs[position] {
+                *cost += self.crowd_density.surcharge(position);
+            }
+        }
         FlowField::compute(self.destination, &movement_costs)
     }
 
     /// Replaces the flow field that enemies follow.
     pub fn set_flow_field(&mut self, flow_field: FlowField) {
         self.flow_field = flow_field;
+    }
+
+    /// Tracks how crowded each tile is and replaces the flow field after every new count.
+    pub fn update_crowd_density(&mut self, entities: &EntityStore, tick_duration: f32) {
+        if self.crowd_density.update(entities, tick_duration)
+            && let Some(new_flow_field) = self.compute_flow_field(None)
+        {
+            self.set_flow_field(new_flow_field);
+        }
     }
 
     /// Returns the next velocity of every enemy, in storage order.
