@@ -1,4 +1,4 @@
-use macroquad::math::Vec2;
+use glam::Vec2;
 
 /// Finite world coordinates in tile units (one tile is one unit wide).
 #[derive(Clone, Copy, PartialEq)]
@@ -55,10 +55,7 @@ impl WorldPosition {
             return None;
         }
 
-        Some(TilePosition {
-            column: x as usize,
-            row: y as usize,
-        })
+        Some(TilePosition::from_vec2(Vec2 { x, y }))
     }
 
     pub fn distance_to(&self, position: WorldPosition) -> f32 {
@@ -87,12 +84,24 @@ impl TilePosition {
         })
     }
 
+    /// Returns the tile center as a vector in world coordinates.
+    pub fn center_vec2(&self) -> Vec2 {
+        self.center().0
+    }
+
     /// Returns the top-left corner in world coordinates.
     pub fn top_left(&self) -> WorldPosition {
         WorldPosition(Vec2 {
             x: self.column as f32,
             y: self.row as f32,
         })
+    }
+
+    pub fn from_vec2(position: Vec2) -> Self {
+        TilePosition {
+            column: position.x as usize,
+            row: position.y as usize,
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 use super::terrain::Tile;
 use super::*;
-use macroquad::math::Vec2;
+use glam::Vec2;
 
 const MOVEMENT_TICK: f32 = 1.0 / 60.0;
 

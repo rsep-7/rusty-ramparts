@@ -55,7 +55,10 @@ impl FlowField {
                 continue;
             }
 
-            for neighbour in terrain_grid.neighbours(position) {
+            // Waypoint movement only supports straight steps.
+            for neighbour in terrain_grid.neighbours(position).filter(|neighbour| {
+                neighbour.row == position.row || neighbour.column == position.column
+            }) {
                 // Reverse traversal charges the tile being left in the forward direction.
                 let Some(step_cost) = movement_cost(neighbour) else {
                     continue;

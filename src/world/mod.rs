@@ -5,6 +5,11 @@ mod economy;
 mod entities;
 mod grid;
 pub mod map;
+#[allow(
+    dead_code,
+    reason = "Enemies follow the new flow field once steering is added"
+)]
+mod navigation;
 mod occupancy;
 mod pathfinding;
 mod placement;

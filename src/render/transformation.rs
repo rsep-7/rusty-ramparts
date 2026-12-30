@@ -71,7 +71,8 @@ impl WorldTransform {
 
     /// Converts world units to virtual pixels, returning `None` for non-finite results.
     pub fn world_to_canvas(&self, position: WorldPosition) -> Option<CanvasPosition> {
-        let result = self.origin.0 + (position.as_vec2() * self.pixels_per_tile);
+        let result =
+            self.origin.0 + Vec2::from_array(position.as_vec2().to_array()) * self.pixels_per_tile;
         CanvasPosition::new(result.x, result.y)
     }
 
@@ -173,7 +174,7 @@ mod tests {
             assert_eq!(transform.world_to_canvas(world), Some(canvas));
             assert_eq!(
                 transform.canvas_to_world(canvas).unwrap().as_vec2(),
-                Vec2::new(x, y)
+                glam::Vec2::new(x, y)
             );
         }
     }

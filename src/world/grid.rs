@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use std::ops::{Index, IndexMut};
 
 use super::coordinates::TilePosition;
@@ -81,41 +79,63 @@ impl<T> Grid<T> {
         Ok(())
     }
 
-    /// Returns the positions directly above, right, below and left of `pos`,
-    /// skipping any that lie outside the grid.
+    /// Iterates over all tile positions in row-major order.
+    pub fn positions(&self) -> impl ExactSizeIterator<Item = TilePosition> {
+        (0..self.cells.len()).map(|index| self.position_of(index).unwrap())
+    }
+
+    /// Returns the up to eight in-bounds neighbours, including diagonals.
     ///
-    /// Returns no positions if `pos` itself lies outside the grid.
-    pub fn neighbours(&self, pos: TilePosition) -> impl Iterator<Item = TilePosition> {
-        let candidates = if self.contains(pos) {
-            [
-                // Top cell
-                pos.row.checked_sub(1).map(|row| TilePosition {
-                    column: pos.column,
-                    row,
-                }),
-                // Right cell
-                pos.column.checked_add(1).map(|column| TilePosition {
-                    column,
-                    row: pos.row,
-                }),
-                // Bottom cell
-                pos.row.checked_add(1).map(|row| TilePosition {
-                    column: pos.column,
-                    row,
-                }),
-                // Left cell
-                pos.column.checked_sub(1).map(|column| TilePosition {
-                    column,
-                    row: pos.row,
-                }),
-            ]
-        } else {
-            [None; 4]
-        };
-        candidates
-            .into_iter()
-            .flatten()
-            .filter(|&candidate| self.contains(candidate))
+    /// Returns no positions if `position` itself lies outside the grid.
+    pub fn neighbours(&self, position: TilePosition) -> impl Iterator<Item = TilePosition> {
+        #[rustfmt::skip]
+        const NEIGHBORS: [(isize, isize); 8] = [
+            (-1, -1), (-1, 0), (-1, 1),
+            ( 0, -1),          ( 0, 1),
+            ( 1, -1), ( 1, 0), ( 1, 1),
+        ];
+
+        self.positions_at_offsets(position, &NEIGHBORS)
+    }
+
+    /// Returns the in-bounds positions a chess knight could reach:
+    /// two tiles in one direction and one to the side.
+    ///
+    /// Returns no positions if `position` itself lies outside the grid.
+    pub fn knight_moves(&self, position: TilePosition) -> impl Iterator<Item = TilePosition> {
+        #[rustfmt::skip]
+        const KNIGHT_MOVES: [(isize, isize); 8] = [
+                      (-2, -1),           (-2,  1),
+            (-1, -2),                               (-1,  2),
+
+            ( 1, -2),                               ( 1,  2),
+                      ( 2, -1),           ( 2,  1),
+        ];
+
+        self.positions_at_offsets(position, &KNIGHT_MOVES)
+    }
+
+    /// Applies each (row, column) offset to the position and keeps the results inside the grid.
+    ///
+    /// Returns no positions if `position` itself lies outside the grid.
+    fn positions_at_offsets(
+        &self,
+        position: TilePosition,
+        mut offsets: &[(isize, isize)],
+    ) -> impl Iterator<Item = TilePosition> {
+        if !self.contains(position) {
+            offsets = &[];
+        }
+
+        offsets
+            .iter()
+            .filter_map(move |&(row, column)| {
+                Some(TilePosition {
+                    row: position.row.checked_add_signed(row)?,
+                    column: position.column.checked_add_signed(column)?,
+                })
+            })
+            .filter(|candidate| self.contains(*candidate))
     }
 
     /// Converts a position to its index in `cells`, or `None` if it lies outside the grid.
@@ -138,11 +158,6 @@ impl<T> Grid<T> {
 
         Some(TilePosition { column, row })
     }
-
-    /// Returns the total number of cells.
-    pub(super) fn len(&self) -> usize {
-        self.cells.len()
-    }
 }
 
 #[cfg(test)]
@@ -154,8 +169,28 @@ mod tests {
     }
 
     #[test]
+    fn knight_moves_go_two_tiles_and_one_to_the_side() {
+        let grid = Grid::new(5, 5, 0u8);
+        let mut moves: Vec<_> = grid.knight_moves(pos(2, 2)).collect();
+        moves.sort_unstable();
+        #[rustfmt::skip]
+        let expected = [
+            pos(0, 1), pos(0, 3),
+            pos(1, 0), pos(1, 4),
+            pos(3, 0), pos(3, 4),
+            pos(4, 1), pos(4, 3),
+        ];
+
+        assert_eq!(moves, expected);
+
+        // In a corner only two moves stay inside the grid.
+        assert_eq!(grid.knight_moves(pos(0, 0)).count(), 2);
+    }
+
+    #[test]
     fn position_outside_grid_returns_no_neighbours() {
         let grid = Grid::new(3, 3, 0u8);
         assert!(grid.neighbours(pos(3, 1)).next().is_none());
+        assert!(grid.knight_moves(pos(3, 1)).next().is_none());
     }
 }
