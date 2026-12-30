@@ -1,10 +1,9 @@
 use crate::world::{
-    Enemy, FlowField, TilePosition, Tower, TowerKey, TowerType, World,
-    entities::{
-        barricade::Barricade,
-        id::{BarricadeKey, BuildingId},
-    },
+    Enemy, TilePosition, Tower, TowerKey, TowerType, World,
+    entities::{BarricadeKey, BuildingId, barricade::Barricade},
+    navigation::FlowField,
 };
+use macroquad::math::{Circle, Rect};
 
 /// Why a building could not be placed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,6 +13,7 @@ pub enum PlacementError {
     InvalidTerrain,
     ReservedTile,
     PathBlocked,
+    EnemyOverlap,
     InsufficientFunds,
 }
 
@@ -54,8 +54,16 @@ impl World {
             return Err(PlacementError::InvalidTerrain);
         }
 
-        let cost = self.building_cost(building);
+        if building == BuildingKind::Barricade
+            && self
+                .entities
+                .iter::<Enemy>()
+                .any(|(_, enemy)| enemy_overlaps_tile(enemy, position))
+        {
+            return Err(PlacementError::EnemyOverlap);
+        }
 
+        let cost = self.building_cost(building);
         if !self.gold_stash.can_afford(cost) {
             return Err(PlacementError::InsufficientFunds);
         }
@@ -69,6 +77,7 @@ impl World {
         barricade: TilePosition,
     ) -> Result<FlowField, PlacementError> {
         let flow_field = self
+            .navigation
             .compute_flow_field(Some(barricade))
             .ok_or(PlacementError::PathBlocked)?;
 
@@ -117,7 +126,9 @@ impl World {
             .occupy(position, barricade_key.into())
             .expect("Validated barricade position must be available");
 
-        self.replace_flow_field(new_flow_field);
+        self.rebuild_obstacles();
+        self.navigation.set_flow_field(new_flow_field);
+
         self.gold_stash
             .spend(cost)
             .expect("Validated barricade placement must be affordable");
@@ -134,10 +145,12 @@ impl World {
             key.into(),
             "Occupancy entry must match the removed barricade key"
         );
+        self.rebuild_obstacles();
         let new_flow_field = self
+            .navigation
             .compute_flow_field(None)
             .expect("Removing a barricade must preserve a valid flow field");
-        self.replace_flow_field(new_flow_field);
+        self.navigation.set_flow_field(new_flow_field);
         Some(barricade)
     }
 
@@ -185,4 +198,11 @@ impl World {
             None => None,
         }
     }
+}
+
+fn enemy_overlaps_tile(enemy: &Enemy, tile: TilePosition) -> bool {
+    let enemy_vec = enemy.position().as_vec2();
+    let enemy_circle = Circle::new(enemy_vec.x, enemy_vec.y, enemy.radius());
+    let tile_rect = Rect::new(tile.column as f32, tile.row as f32, 1.0, 1.0);
+    enemy_circle.overlaps_rect(&tile_rect)
 }

@@ -2,7 +2,7 @@ use slotmap::DenseSlotMap;
 
 use crate::world::{
     TilePosition,
-    entities::{entity::Entity, id::TowerKey, store::EntityStore},
+    entities::{Entity, EntityStore, TowerKey},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

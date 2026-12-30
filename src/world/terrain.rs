@@ -1,10 +1,6 @@
-// TODO: remove once the grid is used in the game loop.
-#![allow(dead_code)]
-
 //! The tile grid that makes up the game map.
 
 use super::grid::Grid;
-// Preserve the existing terrain-grid coordinate and error types.
 
 /// The terrain type of a single grid tile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,3 +74,18 @@ impl Tile {
 
 /// A rectangular map of tiles.
 pub type TerrainGrid = Grid<Tile>;
+
+/// Cost per world unit of each tile, or `None` for blocked tiles.
+pub type MovementCosts = Grid<Option<u32>>;
+
+impl TerrainGrid {
+    /// Returns the terrain costs of all tiles, without buildings.
+    pub fn movement_costs(&self) -> MovementCosts {
+        let mut cost_grid: MovementCosts = Grid::new(self.width(), self.height(), None);
+        for position in self.positions() {
+            let tile = self[position];
+            cost_grid[position] = tile.movement_cost();
+        }
+        cost_grid
+    }
+}

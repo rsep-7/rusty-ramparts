@@ -23,7 +23,7 @@
 //! and one flag on walkable tiles, connected by a walkable path.
 
 use super::TilePosition;
-use super::pathfinding::FlowField;
+use super::navigation::FlowField;
 use super::terrain::{TerrainGrid, Tile};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -93,7 +93,7 @@ impl Map {
                 Some(_) => {}
             }
         }
-        FlowField::compute_from_terrain(&grid, flag)
+        FlowField::compute(flag, &grid.movement_costs())
             .filter(|field| field.is_reachable(portal))
             .ok_or(MapErrorKind::FlagUnreachable)?;
         Ok(Self { grid, portal, flag })

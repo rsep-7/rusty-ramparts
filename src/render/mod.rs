@@ -33,8 +33,6 @@ const HOVER_LABEL_FONT_SIZE: f32 = 16.0;
 
 /// Placeholder color for enemies.
 const ENEMY_COLOR: Color = RED;
-/// Enemy radius as a fraction of the tile size.
-const ENEMY_RADIUS_FACTOR: f32 = 0.3;
 
 /// Placeholder colors used to draw buildings.
 const BARRICADE_COLOR: Color = Color::new(0.55, 0.38, 0.20, 1.0);
@@ -126,6 +124,7 @@ fn placement_error_message(error: PlacementError) -> &'static str {
         PlacementError::OutOfBounds => "Out of bounds",
         PlacementError::PathBlocked => "Path cannot be blocked",
         PlacementError::ReservedTile => "Tile reserved",
+        PlacementError::EnemyOverlap => "Enemy in the way",
     }
 }
 
@@ -227,11 +226,10 @@ fn draw_grid(grid: &TerrainGrid, transform: &WorldTransform) {
 
 /// Draws every active enemy as a placeholder circle at its current position.
 fn draw_enemies(world: &World, transform: &WorldTransform) {
-    let radius = transform.pixels_per_tile() * ENEMY_RADIUS_FACTOR;
-
     for (_, enemy) in world.entities().iter::<Enemy>() {
         if let Some(center) = transform.world_to_canvas(enemy.position()) {
             let center = center.as_vec2();
+            let radius = transform.pixels_per_tile() * enemy.radius();
             draw_circle(center.x, center.y, radius, ENEMY_COLOR);
         }
     }

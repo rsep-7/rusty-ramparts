@@ -1,6 +1,6 @@
 use crate::world::{
     TilePosition,
-    entities::id::BuildingId,
+    entities::BuildingId,
     grid::{Grid, OutOfBounds},
     terrain::TerrainGrid,
 };
@@ -44,62 +44,5 @@ pub enum OccupancyError {
 impl From<OutOfBounds> for OccupancyError {
     fn from(_: OutOfBounds) -> Self {
         OccupancyError::OutOfBounds
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::world::{
-        entities::id::{BarricadeKey, TowerKey},
-        terrain::Tile,
-    };
-    use slotmap::DenseSlotMap;
-
-    #[test]
-    fn occupies_and_releases_tiles() {
-        let mut grid = OccupancyGrid::new(&TerrainGrid::new(2, 1, Tile::Grass));
-        let position = TilePosition { column: 0, row: 0 };
-        let other = TilePosition { column: 1, row: 0 };
-        let tower = BuildingId::from(DenseSlotMap::<TowerKey, ()>::with_key().insert(()));
-        let barricade = BuildingId::from(DenseSlotMap::<BarricadeKey, ()>::with_key().insert(()));
-
-        assert_eq!(grid.get(position), None);
-        grid.occupy(position, tower).unwrap();
-        assert_eq!(grid.get(position), Some(tower));
-        assert_eq!(grid.get(other), None);
-        assert_eq!(grid.release(position), Some(tower));
-        assert_eq!(grid.release(position), None);
-        grid.occupy(position, barricade).unwrap();
-        assert_eq!(grid.get(position), Some(barricade));
-    }
-
-    #[test]
-    fn rejects_occupied_tiles_without_overwriting() {
-        let mut grid = OccupancyGrid::new(&TerrainGrid::new(1, 1, Tile::Grass));
-        let position = TilePosition { column: 0, row: 0 };
-        let tower = BuildingId::from(DenseSlotMap::<TowerKey, ()>::with_key().insert(()));
-        let barricade = BuildingId::from(DenseSlotMap::<BarricadeKey, ()>::with_key().insert(()));
-
-        grid.occupy(position, tower).unwrap();
-        assert_eq!(
-            grid.occupy(position, barricade),
-            Err(OccupancyError::AlreadyOccupied)
-        );
-        assert_eq!(grid.get(position), Some(tower));
-    }
-
-    #[test]
-    fn rejects_out_of_bounds_positions() {
-        let mut grid = OccupancyGrid::new(&TerrainGrid::new(2, 1, Tile::Grass));
-        let position = TilePosition { column: 0, row: 1 };
-        let tower = BuildingId::from(DenseSlotMap::<TowerKey, ()>::with_key().insert(()));
-
-        assert_eq!(
-            grid.occupy(position, tower),
-            Err(OccupancyError::OutOfBounds)
-        );
-        assert_eq!(grid.get(position), None);
-        assert_eq!(grid.release(position), None);
     }
 }

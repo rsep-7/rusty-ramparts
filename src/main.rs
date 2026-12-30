@@ -12,13 +12,12 @@ mod session;
 mod world;
 
 use crate::action::Action;
-use crate::input::{InputBindings, process_input};
-use crate::render::{CursorTarget, cursor_target};
-use macroquad::prelude::*;
-
 use crate::app::{App, AppState};
 use crate::debug_overlay::FrameStats;
+use crate::input::{InputBindings, process_input};
 use crate::render::draw;
+use crate::render::{CursorTarget, cursor_target};
+use macroquad::prelude::*;
 
 /// Duration of one simulation tick, in seconds.
 const TICK_DURATION: f32 = 1.0 / 60.0;

@@ -5,25 +5,27 @@ mod economy;
 mod entities;
 mod grid;
 pub mod map;
+mod navigation;
 mod occupancy;
-mod pathfinding;
+mod physics;
 mod placement;
 pub mod terrain;
 
+use crate::world::{
+    entities::Entity, navigation::Navigation, occupancy::OccupancyGrid, physics::Physics,
+    terrain::MovementCosts,
+};
 pub use coordinates::{TilePosition, WorldPosition};
 use economy::{GoldStash, STARTING_GOLD};
 pub use entities::{
+    EnemyKey, EntityStore, TowerKey,
     barricade::Barricade,
     enemy::{Enemy, Health, MovementSpeed},
-    id::{EnemyKey, TowerKey},
-    store::EntityStore,
     tower::{Tower, TowerType},
 };
 use map::Map;
 pub use placement::{BuildingKind, PlacementError};
 use terrain::TerrainGrid;
-
-use crate::world::{occupancy::OccupancyGrid, pathfinding::FlowField};
 
 /// Why an entity could not be created.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,22 +39,28 @@ pub enum SpawnError {
 pub struct World {
     map: Map,
     entities: EntityStore,
-    flow_field: FlowField,
+    navigation: Navigation,
     occupancy: OccupancyGrid,
+    physics: Physics,
     gold_stash: GoldStash,
 }
 
 impl World {
     /// Creates a world from a validated map, with the flag as the enemies' destination.
     pub fn new(map: Map) -> Self {
-        let flow_field = FlowField::compute_from_terrain(map.grid(), map.flag())
-            .expect("Validated map must have a valid flow field towards the flag");
+        let entities = EntityStore::default();
         let occupancy = OccupancyGrid::new(map.grid());
+        let movement_costs = Self::compute_movement_costs(&map, &occupancy);
+        let navigation = Navigation::new(map.flag(), movement_costs)
+            .expect("Validated map must have valid navigation towards the flag");
+        let physics = Physics::new(navigation.obstacle_shape().clone());
+
         Self {
             map,
-            entities: EntityStore::default(),
-            flow_field,
+            entities,
+            navigation,
             occupancy,
+            physics,
             gold_stash: GoldStash::new(STARTING_GOLD),
         }
     }
@@ -111,51 +119,79 @@ impl World {
         if !tile.is_walkable() {
             return Err(SpawnError::UnwalkableTile);
         }
-        if !self.flow_field.is_reachable(position) {
+        if !self.navigation.is_reachable(position) {
             return Err(SpawnError::NoPathToDestination);
         }
 
-        Ok(self
-            .entities
-            .insert(Enemy::new(position, health, base_speed)))
+        let enemy = Enemy::new(position, health, base_speed);
+        let key = self.entities.insert(enemy);
+        self.physics
+            .insert_enemy(key, self.entities.get(key).unwrap());
+        Ok(key)
     }
 
-    /// Returns terrain traversal cost, treating occupied tiles as blocked.
-    fn movement_cost(&self, position: TilePosition) -> Option<u32> {
-        let tile = self.map.grid().get(position)?;
-        if self.occupancy.get(position).is_some() {
-            return None;
-        }
-        tile.movement_cost()
-    }
-
-    /// Computes navigation for the current occupancy and an optional hypothetical obstacle.
-    fn compute_flow_field(
-        &self,
-        additional_blocked_tile: Option<TilePosition>,
-    ) -> Option<FlowField> {
-        FlowField::compute(self.map.grid(), self.map.flag(), |position| {
-            if Some(position) == additional_blocked_tile {
-                return None;
+    /// Returns the terrain costs of the map with all occupied tiles blocked.
+    fn compute_movement_costs(map: &Map, occupancy: &OccupancyGrid) -> MovementCosts {
+        let mut cost_grid = map.grid().movement_costs();
+        for position in map.grid().positions() {
+            if occupancy.get(position).is_some() {
+                cost_grid[position] = None;
             }
-            self.movement_cost(position)
-        })
+        }
+        cost_grid
     }
 
-    /// Installs a new flow field and revalidates existing enemy waypoints.
-    fn replace_flow_field(&mut self, new_flow_field: FlowField) {
-        self.flow_field = new_flow_field;
-        for (_, enemy) in self.entities.iter_mut::<Enemy>() {
-            enemy.revalidate_waypoint(&self.flow_field);
-        }
+    /// Updates movement costs, obstacle geometry and the physics collider to the current occupancy.
+    fn rebuild_obstacles(&mut self) {
+        self.navigation
+            .set_movement_costs(Self::compute_movement_costs(&self.map, &self.occupancy));
+        self.physics
+            .set_obstacle_collider(self.navigation.obstacle_shape().clone());
     }
 
     /// Removes dead enemies and advances movement by the given time in seconds.
     pub fn update(&mut self, tick_duration: f32) {
-        self.entities.retain::<Enemy>(|_, enemy| enemy.is_alive());
-        for (_, enemy) in self.entities.iter_mut::<Enemy>() {
-            enemy.follow_path(&self.flow_field, tick_duration, self.map.grid());
+        assert!(
+            tick_duration.is_finite() && tick_duration >= 0.0,
+            "Tick duration must be finite and non-negative, got {tick_duration}"
+        );
+
+        if tick_duration == 0.0 {
+            return;
         }
+
+        self.entities.retain::<Enemy>(|key, enemy| {
+            if !enemy.is_alive() {
+                self.physics.remove_enemy(key);
+                return false;
+            }
+            true
+        });
+
+        self.navigation
+            .update_crowd_density(&self.entities, tick_duration);
+
+        // All enemies decide based on the same state before any of them moves.
+        let velocities = self.navigation.compute_velocities(
+            Enemy::storage(&self.entities),
+            self.map.grid(),
+            &self.physics,
+            tick_duration,
+        );
+
+        Enemy::storage(&self.entities)
+            .keys_as_slice()
+            .iter()
+            .zip(velocities)
+            .for_each(|(key, velocity)| {
+                self.physics.set_velocity(*key, velocity);
+            });
+
+        self.physics.step(tick_duration);
+
+        self.entities.iter_mut::<Enemy>().for_each(|(key, enemy)| {
+            enemy.set_kinematics(self.physics.enemy_kinematics(key));
+        });
     }
 }
 

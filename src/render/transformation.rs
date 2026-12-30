@@ -71,7 +71,8 @@ impl WorldTransform {
 
     /// Converts world units to virtual pixels, returning `None` for non-finite results.
     pub fn world_to_canvas(&self, position: WorldPosition) -> Option<CanvasPosition> {
-        let result = self.origin.0 + (position.as_vec2() * self.pixels_per_tile);
+        let result =
+            self.origin.0 + Vec2::from_array(position.as_vec2().to_array()) * self.pixels_per_tile;
         CanvasPosition::new(result.x, result.y)
     }
 
@@ -161,7 +162,7 @@ mod tests {
     }
 
     #[test]
-    fn world_to_canvas_applies_scale_and_translation() {
+    fn world_canvas_conversion_applies_scale_and_translation_in_both_directions() {
         let transform = transform(100.0, 50.0, 32.0);
         for (x, y, cx, cy) in [
             (0.0, 0.0, 100.0, 50.0),
@@ -169,25 +170,11 @@ mod tests {
             (-1.0, -1.0, 68.0, 18.0),
         ] {
             let world = WorldPosition::new(x, y).unwrap();
-            assert_eq!(
-                transform.world_to_canvas(world),
-                CanvasPosition::new(cx, cy)
-            );
-        }
-    }
-
-    #[test]
-    fn canvas_to_world_reverses_scale_and_translation() {
-        let transform = transform(100.0, 50.0, 32.0);
-        for (cx, cy, x, y) in [
-            (100.0, 50.0, 0.0, 0.0),
-            (180.0, 146.0, 2.5, 3.0),
-            (68.0, 18.0, -1.0, -1.0),
-        ] {
             let canvas = CanvasPosition::new(cx, cy).unwrap();
+            assert_eq!(transform.world_to_canvas(world), Some(canvas));
             assert_eq!(
                 transform.canvas_to_world(canvas).unwrap().as_vec2(),
-                Vec2::new(x, y)
+                glam::Vec2::new(x, y)
             );
         }
     }
