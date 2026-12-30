@@ -143,6 +143,27 @@ fn removing_a_barricade_reopens_the_direct_way() {
 }
 
 #[test]
+fn barricade_cannot_be_placed_on_the_edge_of_an_enemy() {
+    use super::placement::PlacementError;
+
+    let mut world = world_from_map(
+        "P..F\n\
+         ....",
+    );
+    let portal = world.portal();
+    let key = spawn_test_enemy(&mut world, portal, 2.0);
+
+    // The center is still on the first tile, but the radius of 0.25 reaches into the second.
+    let enemy = world.entities_mut().get_mut(key).unwrap();
+    enemy.set_kinematics(physics::KinematicState {
+        position: WorldPosition::new(0.9, 0.5).unwrap(),
+        velocity: Vec2::ZERO,
+    });
+    let result = world.place_barricade(tile_pos(1, 0));
+    assert_eq!(result, Err(PlacementError::EnemyOverlap));
+}
+
+#[test]
 fn enemies_cannot_spawn_where_they_could_not_walk_to_the_flag() {
     let mut world = world_from_map(".^P.F");
     for (position, error) in [

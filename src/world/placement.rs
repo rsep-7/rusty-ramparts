@@ -3,6 +3,7 @@ use crate::world::{
     entities::{BarricadeKey, BuildingId, barricade::Barricade},
     navigation::FlowField,
 };
+use macroquad::math::{Circle, Rect};
 
 /// Why a building could not be placed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,6 +13,7 @@ pub enum PlacementError {
     InvalidTerrain,
     ReservedTile,
     PathBlocked,
+    EnemyOverlap,
     InsufficientFunds,
 }
 
@@ -50,6 +52,15 @@ impl World {
 
         if !buildable {
             return Err(PlacementError::InvalidTerrain);
+        }
+
+        if building == BuildingKind::Barricade
+            && self
+                .entities
+                .iter::<Enemy>()
+                .any(|(_, enemy)| enemy_overlaps_tile(enemy, position))
+        {
+            return Err(PlacementError::EnemyOverlap);
         }
 
         let cost = self.building_cost(building);
@@ -187,4 +198,11 @@ impl World {
             None => None,
         }
     }
+}
+
+fn enemy_overlaps_tile(enemy: &Enemy, tile: TilePosition) -> bool {
+    let enemy_vec = enemy.position().as_vec2();
+    let enemy_circle = Circle::new(enemy_vec.x, enemy_vec.y, enemy.radius());
+    let tile_rect = Rect::new(tile.column as f32, tile.row as f32, 1.0, 1.0);
+    enemy_circle.overlaps_rect(&tile_rect)
 }

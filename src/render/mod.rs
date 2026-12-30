@@ -124,6 +124,7 @@ fn placement_error_message(error: PlacementError) -> &'static str {
         PlacementError::OutOfBounds => "Out of bounds",
         PlacementError::PathBlocked => "Path cannot be blocked",
         PlacementError::ReservedTile => "Tile reserved",
+        PlacementError::EnemyOverlap => "Enemy in the way",
     }
 }
 
