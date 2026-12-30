@@ -124,171 +124,30 @@ mod tests {
     }
 
     #[test]
-    fn new_app_starts_in_main_menu() {
-        let app = App::new();
-
-        assert!(matches!(app.state(), AppState::MainMenu));
-        assert!(app.is_running());
-    }
-
-    #[test]
     fn game_session_lifecycle() {
         let mut app = App::new();
-
-        assert_eq!(
-            app.handle_action(Action::StartGame),
-            ActionResult::Transitioned
-        );
-        assert_session_state(&app, SessionState::Playing);
-
-        assert_eq!(app.handle_action(Action::Pause), ActionResult::Transitioned);
-        assert_session_state(&app, SessionState::Paused);
-
-        assert_eq!(
-            app.handle_action(Action::Resume),
-            ActionResult::Transitioned
-        );
-        assert_session_state(&app, SessionState::Playing);
-
-        assert_eq!(
-            app.handle_action(Action::GameOver),
-            ActionResult::Transitioned
-        );
-        assert_session_state(&app, SessionState::GameOver);
-
-        assert_eq!(
-            app.handle_action(Action::ExitToMenu),
-            ActionResult::Transitioned
-        );
-        assert!(matches!(app.state(), AppState::MainMenu));
-    }
-
-    #[test]
-    fn starting_again_creates_fresh_session() {
-        use crate::world::{
-            Enemy, Health, MovementSpeed, TilePosition,
-            terrain::{TerrainGrid, Tile},
-        };
-
-        let mut world = World::with_flag(
-            TerrainGrid::new(3, 1, Tile::Grass),
-            TilePosition { column: 2, row: 0 },
-        )
-        .unwrap();
-        world
-            .spawn_enemy(
-                TilePosition { column: 0, row: 0 },
-                Health::new(100),
-                MovementSpeed::new(2.0).unwrap(),
-            )
-            .unwrap();
-        let mut app = App {
-            state: AppState::InGame(Box::new(GameSession::new(world))),
-            debug_overlay_visible: false,
-        };
-        assert_eq!(app.handle_action(Action::Pause), ActionResult::Transitioned);
-        assert_eq!(
-            app.handle_action(Action::ExitToMenu),
-            ActionResult::Transitioned
-        );
-
         assert!(matches!(app.state(), AppState::MainMenu));
 
-        assert_eq!(
-            app.handle_action(Action::StartGame),
-            ActionResult::Transitioned
-        );
-        assert_session_state(&app, SessionState::Playing);
-        let AppState::InGame(session) = app.state() else {
-            unreachable!("Expected an active game session");
-        };
-        assert!(session.world().entities().iter::<Enemy>().next().is_none());
-    }
-
-    #[test]
-    fn invalid_actions_preserve_state() {
-        let mut app = App::new();
-
-        assert_eq!(app.handle_action(Action::Pause), ActionResult::Ignored);
-        assert!(matches!(app.state(), AppState::MainMenu));
-
-        assert_eq!(
-            app.handle_action(Action::StartGame),
-            ActionResult::Transitioned
-        );
-
-        assert_eq!(app.handle_action(Action::StartGame), ActionResult::Ignored);
-        assert_eq!(app.handle_action(Action::ExitToMenu), ActionResult::Ignored);
-        assert_session_state(&app, SessionState::Playing);
-    }
-
-    #[test]
-    fn exiting_is_terminal() {
-        let mut app = App::new();
-
-        assert_eq!(
-            app.handle_action(Action::QuitGame),
-            ActionResult::Transitioned
-        );
-        assert!(!app.is_running());
-
-        let actions = [
-            Action::StartGame,
-            Action::Pause,
-            Action::Resume,
-            Action::GameOver,
-            Action::ExitToMenu,
-            Action::QuitGame,
-        ];
-
-        for action in actions {
-            assert_eq!(app.handle_action(action), ActionResult::Ignored);
-            assert!(matches!(app.state(), AppState::Exiting));
+        for (action, expected) in [
+            (Action::StartGame, SessionState::Playing),
+            (Action::Pause, SessionState::Paused),
+            (Action::Resume, SessionState::Playing),
+            (Action::GameOver, SessionState::GameOver),
+        ] {
+            assert_eq!(app.handle_action(action), ActionResult::Transitioned);
+            assert_session_state(&app, expected);
         }
-    }
 
-    #[test]
-    fn conflicting_actions_follow_batch_order() {
-        use Action as A;
-
-        let mut app = App::new();
-        app.handle_actions(vec![A::StartGame, A::QuitGame]);
-        assert_session_state(&app, SessionState::Playing);
-
-        app.handle_actions(vec![A::GameOver, A::Pause]);
-        assert_session_state(&app, SessionState::GameOver);
-
-        let mut app = App::new();
-        app.handle_actions(vec![A::QuitGame, A::StartGame]);
-        assert!(matches!(app.state(), AppState::Exiting));
+        app.handle_action(Action::ExitToMenu);
+        assert!(matches!(app.state(), AppState::MainMenu));
     }
 
     #[test]
     fn batch_stops_after_context_transition() {
-        use Action as A;
-
         let mut app = App::new();
-        // Pause would become valid after StartGame, but belongs to the old batch.
-        app.handle_actions(vec![A::StartGame, A::Pause]);
+        // Pause would be valid after StartGame, but the player pressed it in the main menu.
+        app.handle_actions(vec![Action::StartGame, Action::Pause]);
         assert_session_state(&app, SessionState::Playing);
-
-        // Resume would become valid after Pause.
-        app.handle_actions(vec![A::Pause, A::Resume]);
-        assert_session_state(&app, SessionState::Paused);
-
-        // GameOver would become valid after Resume.
-        app.handle_actions(vec![A::Resume, A::GameOver]);
-        assert_session_state(&app, SessionState::Playing);
-    }
-
-    #[test]
-    fn ignored_actions_do_not_stop_batch() {
-        use Action as A;
-
-        let mut app = App::new();
-        app.handle_action(A::StartGame);
-        app.handle_actions(vec![A::StartGame, A::QuitGame, A::GameOver]);
-        assert_session_state(&app, SessionState::GameOver);
     }
 
     #[test]

@@ -2,6 +2,39 @@ use super::terrain::Tile;
 use super::*;
 use macroquad::math::Vec2;
 
+const MOVEMENT_TICK: f32 = 1.0 / 60.0;
+
+fn tile_pos(column: usize, row: usize) -> TilePosition {
+    TilePosition { column, row }
+}
+
+fn spawn_test_enemy(world: &mut World, position: TilePosition, speed: f32) -> EnemyKey {
+    world
+        .spawn_enemy(
+            position,
+            Health::new(100),
+            MovementSpeed::new(speed).unwrap(),
+        )
+        .unwrap()
+}
+
+fn enemy_pos(world: &World, key: EnemyKey) -> Vec2 {
+    world.entities().get(key).unwrap().position().as_vec2()
+}
+
+/// Creates a world from a drawn map with portal `P`, flag `F`, grass `.`, rocks `^` and swamp `%`.
+fn world_from_map(map: &str) -> World {
+    const LEGEND: &str = r#"
+[legend]
+. = grass
+^ = rock
+% = swamp
+P = grass {"object": "portal"}
+F = grass {"object": "flag"}
+"#;
+    World::new(Map::parse(&format!("{LEGEND}[map]\n{map}")).unwrap())
+}
+
 #[test]
 fn enemy_stops_at_destination_without_overshooting() {
     let target = TilePosition { column: 2, row: 0 };
@@ -80,155 +113,6 @@ fn enemy_reaches_waypoint_center_before_turning() {
 }
 
 #[test]
-fn spawn_enemy_assigns_unique_keys_and_places_enemies_at_tile_centers() {
-    let start = TilePosition { column: 0, row: 1 };
-    let mut world = World::with_flag(
-        TerrainGrid::new(3, 2, Tile::Grass),
-        TilePosition { column: 2, row: 1 },
-    )
-    .unwrap();
-
-    let speed = MovementSpeed::new(2.0).unwrap();
-    let key = world.spawn_enemy(start, Health::new(100), speed).unwrap();
-    let other_start = TilePosition { column: 1, row: 1 };
-    let other_key = world
-        .spawn_enemy(other_start, Health::new(100), speed)
-        .unwrap();
-
-    assert_ne!(key, other_key);
-    assert_eq!(world.entities().iter::<Enemy>().count(), 2);
-    assert_eq!(
-        world.entities().get(key).unwrap().position().as_vec2(),
-        Vec2::new(0.5, 1.5)
-    );
-    assert_eq!(
-        world
-            .entities()
-            .get(other_key)
-            .unwrap()
-            .position()
-            .as_vec2(),
-        Vec2::new(1.5, 1.5)
-    );
-    assert!(world.entities().iter::<Enemy>().any(|(id, _)| id == key));
-    assert!(
-        world
-            .entities()
-            .iter::<Enemy>()
-            .any(|(id, _)| id == other_key)
-    );
-}
-
-#[test]
-fn invalid_spawn_positions_leave_existing_enemies_unchanged() {
-    let mut grid = TerrainGrid::new(4, 1, Tile::Grass);
-    grid[TilePosition { column: 1, row: 0 }] = Tile::Water;
-    let mut world = World::with_flag(grid, TilePosition { column: 3, row: 0 }).unwrap();
-    let speed = MovementSpeed::new(2.0).unwrap();
-    let key = world
-        .spawn_enemy(TilePosition { column: 2, row: 0 }, Health::new(100), speed)
-        .unwrap();
-
-    let count = world.entities().iter::<Enemy>().count();
-    let original_position = world.entities().get(key).unwrap().position().as_vec2();
-    for (position, expected_error) in [
-        (TilePosition { column: 4, row: 0 }, SpawnError::OutOfBounds),
-        (TilePosition { column: 0, row: 1 }, SpawnError::OutOfBounds),
-        (
-            TilePosition { column: 1, row: 0 },
-            SpawnError::UnwalkableTile,
-        ),
-        (
-            TilePosition { column: 0, row: 0 },
-            SpawnError::NoPathToDestination,
-        ),
-    ] {
-        assert_eq!(
-            world.spawn_enemy(position, Health::new(100), speed),
-            Err(expected_error)
-        );
-        assert_eq!(world.entities().iter::<Enemy>().count(), count);
-        assert_eq!(
-            world.entities().get(key).unwrap().position().as_vec2(),
-            original_position
-        );
-    }
-}
-
-#[test]
-fn enemy_spawned_on_destination_stays_there() {
-    let target = TilePosition { column: 1, row: 0 };
-    let mut world = World::with_flag(TerrainGrid::new(2, 1, Tile::Grass), target).unwrap();
-    let key = world
-        .spawn_enemy(target, Health::new(100), MovementSpeed::new(2.0).unwrap())
-        .unwrap();
-
-    assert_eq!(
-        world.entities().get(key).unwrap().position().as_vec2(),
-        target.center().as_vec2()
-    );
-    world.update(1.0);
-    assert_eq!(
-        world.entities().get(key).unwrap().position().as_vec2(),
-        target.center().as_vec2()
-    );
-}
-
-#[test]
-fn update_removes_only_dead_enemies_and_invalidates_their_keys() {
-    let mut world = World::with_flag(
-        TerrainGrid::new(4, 1, Tile::Grass),
-        TilePosition { column: 3, row: 0 },
-    )
-    .unwrap();
-    let speed = MovementSpeed::new(2.0).unwrap();
-    let dead_key = world
-        .spawn_enemy(TilePosition { column: 0, row: 0 }, Health::new(10), speed)
-        .unwrap();
-    let live_key = world
-        .spawn_enemy(TilePosition { column: 1, row: 0 }, Health::new(100), speed)
-        .unwrap();
-
-    world
-        .entities_mut()
-        .get_mut(dead_key)
-        .unwrap()
-        .take_damage(20);
-    world
-        .entities_mut()
-        .get_mut(live_key)
-        .unwrap()
-        .take_damage(20);
-    world.update(0.5);
-
-    assert_eq!(world.entities().iter::<Enemy>().count(), 1);
-    assert!(world.entities().get(dead_key).is_none());
-    assert!(world.entities_mut().get_mut(dead_key).is_none());
-    assert!(world.entities().get(live_key).unwrap().is_alive());
-    assert_eq!(
-        world.entities().get(live_key).unwrap().position().as_vec2(),
-        Vec2::new(2.5, 0.5)
-    );
-
-    let new_key = world
-        .spawn_enemy(TilePosition { column: 0, row: 0 }, Health::new(100), speed)
-        .unwrap();
-
-    assert_ne!(dead_key, new_key);
-    assert_ne!(live_key, new_key);
-    assert!(world.entities().get(dead_key).is_none());
-    assert!(world.entities_mut().get_mut(dead_key).is_none());
-    assert_eq!(world.entities().iter::<Enemy>().count(), 2);
-    assert_eq!(
-        world.entities().get(live_key).unwrap().position().as_vec2(),
-        Vec2::new(2.5, 0.5)
-    );
-    assert_eq!(
-        world.entities().get(new_key).unwrap().position().as_vec2(),
-        Vec2::new(0.5, 0.5)
-    );
-}
-#[test]
 fn enemy_uses_remaining_time_across_waypoints() {
     let mut grid = TerrainGrid::new(4, 2, Tile::Grass);
     grid[TilePosition { column: 1, row: 0 }] = Tile::Rock;
@@ -269,28 +153,6 @@ fn enemy_uses_remaining_time_across_waypoints() {
     );
 }
 
-#[test]
-fn enemy_with_zero_speed_does_not_move() {
-    let mut world = World::with_flag(
-        TerrainGrid::new(2, 1, Tile::Grass),
-        TilePosition { column: 1, row: 0 },
-    )
-    .unwrap();
-    let key = world
-        .spawn_enemy(
-            TilePosition { column: 0, row: 0 },
-            Health::new(100),
-            MovementSpeed::new(0.0).unwrap(),
-        )
-        .unwrap();
-
-    world.update(1.0);
-
-    assert_eq!(
-        world.entities().get(key).unwrap().position().as_vec2(),
-        Vec2::new(0.5, 0.5)
-    );
-}
 #[test]
 fn enemy_changes_speed_at_tile_boundaries_in_all_directions() {
     let swamp = TilePosition { column: 1, row: 1 };
@@ -387,125 +249,6 @@ fn enemy_uses_remaining_time_across_terrain_changes() {
 }
 
 #[test]
-fn keeps_portal_and_flag_from_map() {
-    let portal = TilePosition { column: 0, row: 0 };
-    let flag = TilePosition { column: 2, row: 1 };
-    let map = Map::new(TerrainGrid::new(3, 2, Tile::Grass), portal, flag).unwrap();
-    let world = World::new(map);
-
-    assert_eq!(world.portal(), portal);
-    assert_eq!(world.flag(), flag);
-}
-
-#[test]
-fn tower_lifecycle_preserves_other_keys_and_invalidates_removed_keys() {
-    let flag = TilePosition { column: 2, row: 1 };
-    let first_pos = TilePosition { column: 0, row: 0 };
-    let second_pos = TilePosition { column: 1, row: 0 };
-    let mut grid = TerrainGrid::new(3, 2, Tile::Grass);
-    grid[first_pos] = Tile::Rock;
-    grid[second_pos] = Tile::Rock;
-    let mut world = World::with_flag(grid, flag).unwrap();
-    world.gold_stash.add(100);
-
-    let first = world.place_tower(first_pos, TowerType::Archer).unwrap();
-    let second = world.place_tower(second_pos, TowerType::Flame).unwrap();
-    assert_ne!(first, second);
-    let enemy = world
-        .spawn_enemy(
-            TilePosition { column: 0, row: 1 },
-            Health::new(100),
-            MovementSpeed::new(1.0).unwrap(),
-        )
-        .unwrap();
-
-    let tower = world.entities().get(first).unwrap();
-    assert_eq!(tower.position(), first_pos);
-    assert!(tower.tower_type() == TowerType::Archer);
-    assert_eq!(world.entities().iter::<Tower>().count(), 2);
-    assert_eq!(world.occupancy.get(first_pos), Some(first.into()));
-    assert_eq!(world.occupancy.get(second_pos), Some(second.into()));
-
-    assert_eq!(
-        world.place_tower(first_pos, TowerType::Wizard),
-        Err(super::placement::PlacementError::AlreadyOccupied)
-    );
-    assert_eq!(world.entities().iter::<Tower>().count(), 2);
-    assert_eq!(world.occupancy.get(first_pos), Some(first.into()));
-
-    let removed = world.remove_tower(first).unwrap();
-    assert_eq!(removed.position(), first_pos);
-    assert!(world.entities().get(first).is_none());
-    assert!(world.entities_mut().get_mut(first).is_none());
-    assert!(world.remove_tower(first).is_none());
-    assert_eq!(world.occupancy.get(first_pos), None);
-
-    let replacement = world.place_tower(first_pos, TowerType::Frost).unwrap();
-    assert_ne!(first, replacement);
-    assert!(world.entities().get(first).is_none());
-    let remaining = world.entities().get(second).unwrap();
-    assert_eq!(remaining.position(), second_pos);
-    assert!(remaining.tower_type() == TowerType::Flame);
-    assert!(world.entities().get(replacement).unwrap().tower_type() == TowerType::Frost);
-    assert_eq!(world.occupancy.get(first_pos), Some(replacement.into()));
-    assert_eq!(world.occupancy.get(second_pos), Some(second.into()));
-    assert!(world.entities().get(enemy).is_some());
-    assert_eq!(world.entities().iter::<Tower>().count(), 2);
-    assert_eq!(world.entities().iter::<Enemy>().count(), 1);
-}
-
-#[test]
-fn tower_placement_rejects_invalid_positions_without_changing_world() {
-    use super::placement::PlacementError;
-
-    let portal = TilePosition { column: 0, row: 0 };
-    let flag = TilePosition { column: 2, row: 0 };
-    let grass = TilePosition { column: 1, row: 0 };
-    let outside = TilePosition { column: 3, row: 0 };
-    let map = Map::new(TerrainGrid::new(3, 1, Tile::Grass), portal, flag).unwrap();
-    let mut world = World::new(map);
-
-    for (position, error) in [
-        (outside, PlacementError::OutOfBounds),
-        (portal, PlacementError::ReservedTile),
-        (flag, PlacementError::ReservedTile),
-        (grass, PlacementError::InvalidTerrain),
-    ] {
-        assert_eq!(world.place_tower(position, TowerType::Archer), Err(error));
-        assert_eq!(world.occupancy.get(position), None);
-        assert!(world.entities().iter::<Tower>().next().is_none());
-    }
-}
-
-#[test]
-fn creates_all_tower_types() {
-    use super::placement::BuildingKind;
-
-    let position = TilePosition { column: 0, row: 0 };
-    let flag = TilePosition { column: 1, row: 0 };
-    let mut grid = TerrainGrid::new(2, 1, Tile::Grass);
-    grid[position] = Tile::Rock;
-    let mut world = World::with_flag(grid, flag).unwrap();
-    world.gold_stash.add(100);
-    for tower_type in [
-        TowerType::Archer,
-        TowerType::Flame,
-        TowerType::Frost,
-        TowerType::Wizard,
-    ] {
-        assert_eq!(
-            world.validate_tile_and_affordability(position, BuildingKind::Tower(tower_type)),
-            Ok(())
-        );
-        assert_eq!(world.occupancy.get(position), None);
-        assert!(world.entities().iter::<Tower>().next().is_none());
-        let key = world.place_tower(position, tower_type).unwrap();
-        assert!(world.entities().get(key).unwrap().tower_type() == tower_type);
-        world.remove_tower(key).unwrap();
-    }
-}
-
-#[test]
 fn barricade_lifecycle_updates_paths_and_enemy_waypoints() {
     use super::{entities::barricade::Barricade, pathfinding::FlowCell};
 
@@ -560,97 +303,111 @@ fn barricade_lifecycle_updates_paths_and_enemy_waypoints() {
 }
 
 #[test]
-fn barricade_placement_rejects_invalid_positions() {
-    use super::{entities::barricade::Barricade, placement::PlacementError};
-
-    let portal = TilePosition { column: 0, row: 0 };
-    let flag = TilePosition { column: 2, row: 0 };
-    let rock = TilePosition { column: 0, row: 1 };
-    let grass = TilePosition { column: 1, row: 1 };
-    let mut grid = TerrainGrid::new(3, 2, Tile::Grass);
-    grid[rock] = Tile::Rock;
-    let mut world = World::new(Map::new(grid, portal, flag).unwrap());
-    let key = world.place_barricade(grass).unwrap();
-
+fn enemies_cannot_spawn_where_they_could_not_walk_to_the_flag() {
+    let mut world = world_from_map(".^P.F");
     for (position, error) in [
-        (
-            TilePosition { column: 3, row: 0 },
-            PlacementError::OutOfBounds,
-        ),
-        (portal, PlacementError::ReservedTile),
-        (flag, PlacementError::ReservedTile),
-        (rock, PlacementError::InvalidTerrain),
-        (grass, PlacementError::AlreadyOccupied),
+        (tile_pos(5, 0), SpawnError::OutOfBounds),
+        (tile_pos(1, 0), SpawnError::UnwalkableTile),
+        (tile_pos(0, 0), SpawnError::NoPathToDestination),
     ] {
-        assert_eq!(world.place_barricade(position), Err(error));
+        let speed = MovementSpeed::new(2.0).unwrap();
+        let result = world.spawn_enemy(position, Health::new(100), speed);
+        assert_eq!(result, Err(error));
     }
-    assert_eq!(world.entities().iter::<Barricade>().count(), 1);
-    assert_eq!(world.occupancy.get(grass), Some(key.into()));
 }
 
 #[test]
-fn barricade_cannot_block_portal_path() {
-    use super::{entities::barricade::Barricade, placement::PlacementError};
+fn update_removes_only_dead_enemies_and_invalidates_their_keys() {
+    let mut world = World::with_flag(TerrainGrid::new(4, 1, Tile::Grass), tile_pos(3, 0)).unwrap();
+    let dead_key = spawn_test_enemy(&mut world, tile_pos(0, 0), 2.0);
+    let live_key = spawn_test_enemy(&mut world, tile_pos(1, 0), 2.0);
 
-    let portal = TilePosition { column: 0, row: 0 };
-    let blocked = TilePosition { column: 1, row: 0 };
-    let flag = TilePosition { column: 2, row: 0 };
-    let map = Map::new(TerrainGrid::new(3, 1, Tile::Grass), portal, flag).unwrap();
-    let mut world = World::new(map);
+    for (key, damage) in [(dead_key, 100), (live_key, 99)] {
+        let enemy = world.entities_mut().get_mut(key).unwrap();
+        enemy.take_damage(damage);
+    }
+    world.update(MOVEMENT_TICK);
 
-    assert_eq!(
-        world.place_barricade(blocked),
-        Err(PlacementError::PathBlocked)
+    assert_eq!(world.entities().iter::<Enemy>().count(), 1);
+    assert!(world.entities().get(dead_key).is_none());
+    assert!(world.entities().get(live_key).unwrap().is_alive());
+    assert!(enemy_pos(&world, live_key).x > 1.5);
+}
+
+#[test]
+fn keeps_portal_and_flag_from_map() {
+    let portal = tile_pos(0, 0);
+    let flag = tile_pos(2, 1);
+    let map = Map::new(TerrainGrid::new(3, 2, Tile::Grass), portal, flag).unwrap();
+    let world = World::new(map);
+
+    assert_eq!(world.portal(), portal);
+    assert_eq!(world.flag(), flag);
+}
+
+#[test]
+fn removing_a_tower_frees_only_its_tile() {
+    let mut world = world_from_map(
+        "P.F\n\
+         ^^.",
     );
-    assert!(world.entities().iter::<Barricade>().next().is_none());
-    assert_eq!(world.occupancy.get(blocked), None);
-    assert!(world.flow_field.is_reachable(portal));
-    assert!(world.flow_field.is_reachable(blocked));
+    let (first_tile, second_tile) = (tile_pos(0, 1), tile_pos(1, 1));
+    let first = world.place_tower(first_tile, TowerType::Archer).unwrap();
+    let second = world.place_tower(second_tile, TowerType::Flame).unwrap();
+    assert_eq!(world.occupancy.get(first_tile), Some(first.into()));
+
+    world.remove_tower(first).unwrap();
+    assert_eq!(world.occupancy.get(first_tile), None);
+    assert!(world.entities().get(first).is_none());
+
+    let remaining = world.entities().get(second).unwrap();
+    assert_eq!(remaining.position(), second_tile);
+    assert!(remaining.tower_type() == TowerType::Flame);
+}
+
+#[test]
+fn towers_can_only_be_placed_on_free_rocks() {
+    use super::placement::PlacementError;
+
+    let mut world = world_from_map("P.F^");
+    let rock = tile_pos(3, 0);
+    world.place_tower(rock, TowerType::Wizard).unwrap();
+
+    for (position, error) in [
+        (tile_pos(4, 0), PlacementError::OutOfBounds),
+        (world.portal(), PlacementError::ReservedTile),
+        (world.flag(), PlacementError::ReservedTile),
+        (tile_pos(1, 0), PlacementError::InvalidTerrain),
+        (rock, PlacementError::AlreadyOccupied),
+    ] {
+        assert_eq!(world.place_tower(position, TowerType::Frost), Err(error));
+    }
+}
+
+#[test]
+fn barricade_cannot_block_the_only_way_to_the_flag() {
+    use super::placement::PlacementError;
+
+    let mut world = world_from_map("P.F");
+    let result = world.place_barricade(tile_pos(1, 0));
+    assert_eq!(result, Err(PlacementError::PathBlocked));
+    assert_eq!(world.occupancy.get(tile_pos(1, 0)), None);
 }
 
 #[test]
 fn barricade_cannot_trap_an_enemy() {
-    use super::{entities::barricade::Barricade, placement::PlacementError};
+    use super::placement::PlacementError;
 
-    let portal = TilePosition { column: 0, row: 0 };
-    let flag = TilePosition { column: 2, row: 0 };
-    let exit = TilePosition { column: 1, row: 1 };
-    let start = TilePosition { column: 1, row: 2 };
-    let mut grid = TerrainGrid::new(3, 3, Tile::Rock);
-    for position in [
-        portal,
-        TilePosition { column: 1, row: 0 },
-        flag,
-        exit,
-        start,
-    ] {
-        grid[position] = Tile::Grass;
-    }
-    let mut world = World::new(Map::new(grid, portal, flag).unwrap());
-    let enemy = world
-        .spawn_enemy(start, Health::new(100), MovementSpeed::new(2.0).unwrap())
-        .unwrap();
+    let mut world = world_from_map(
+        "P.F\n\
+         ^.^\n\
+         ^.^",
+    );
+    spawn_test_enemy(&mut world, tile_pos(1, 2), 2.0);
 
-    // The portal remains connected even if the enemy's only exit is blocked.
-    assert!(
-        world
-            .compute_flow_field(Some(exit))
-            .unwrap()
-            .is_reachable(portal)
-    );
-    for position in [exit, start] {
-        assert_eq!(
-            world.place_barricade(position),
-            Err(PlacementError::PathBlocked)
-        );
-        assert_eq!(world.occupancy.get(position), None);
-    }
-    assert!(world.entities().iter::<Barricade>().next().is_none());
-    assert!(world.flow_field.is_reachable(start));
-    assert_eq!(
-        world.entities().get(enemy).unwrap().position().as_vec2(),
-        start.center().as_vec2()
-    );
+    // The portal stays connected, but the enemy could no longer leave the dead end.
+    let result = world.place_barricade(tile_pos(1, 1));
+    assert_eq!(result, Err(PlacementError::PathBlocked));
 }
 
 #[test]

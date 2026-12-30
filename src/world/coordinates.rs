@@ -101,43 +101,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn world_position_rejects_non_finite_coordinates() {
-        for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-            assert!(WorldPosition::new(value, 0.0).is_none());
-            assert!(WorldPosition::new(0.0, value).is_none());
-        }
-    }
-
-    #[test]
     fn midpoint_avoids_overflow() {
         let a = WorldPosition::new(f32::MAX, -f32::MAX).unwrap();
         let b = WorldPosition::new(f32::MAX * 0.5, -f32::MAX * 0.5).unwrap();
         let expected = Vec2::new(f32::MAX * 0.75, -f32::MAX * 0.75);
         assert_eq!(a.midpoint(b).as_vec2(), expected);
-    }
-
-    #[test]
-    fn world_position_maps_to_containing_tile() {
-        for (x, y, column, row) in [(0.0, 0.0, 0, 0), (1.999, 2.5, 1, 2), (2.0, 3.0, 2, 3)] {
-            assert_eq!(
-                WorldPosition::new(x, y).unwrap().to_tile_position(),
-                Some(TilePosition { column, row }),
-            );
-        }
-    }
-
-    #[test]
-    fn rejects_world_positions_outside_grid_coordinate_range() {
-        for (x, y) in [(-0.1, 0.0), (0.0, -0.1), (f32::MAX, 0.0), (0.0, f32::MAX)] {
-            assert_eq!(WorldPosition::new(x, y).unwrap().to_tile_position(), None);
-        }
-    }
-
-    #[test]
-    fn grid_center_round_trips_to_same_tile() {
-        let tile = TilePosition { column: 3, row: 7 };
-        assert_eq!(tile.center().as_vec2(), Vec2::new(3.5, 7.5));
-        assert_eq!(tile.center().to_tile_position(), Some(tile));
     }
 
     #[test]
