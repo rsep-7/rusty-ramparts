@@ -1,9 +1,6 @@
 use crate::world::{
     Enemy, FlowField, TilePosition, Tower, TowerKey, TowerType, World,
-    entities::{
-        barricade::Barricade,
-        id::{BarricadeKey, BuildingId},
-    },
+    entities::{BarricadeKey, BuildingId, barricade::Barricade},
 };
 
 /// Why a building could not be placed.

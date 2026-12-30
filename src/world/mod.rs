@@ -13,10 +13,9 @@ pub mod terrain;
 pub use coordinates::{TilePosition, WorldPosition};
 use economy::{GoldStash, STARTING_GOLD};
 pub use entities::{
+    EnemyKey, EntityStore, TowerKey,
     barricade::Barricade,
     enemy::{Enemy, Health, MovementSpeed},
-    id::{EnemyKey, TowerKey},
-    store::EntityStore,
     tower::{Tower, TowerType},
 };
 use map::Map;

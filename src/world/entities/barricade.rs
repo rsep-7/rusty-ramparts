@@ -1,8 +1,8 @@
 use slotmap::DenseSlotMap;
 
 use crate::world::{
-    EntityStore, TilePosition,
-    entities::{entity::Entity, id::BarricadeKey},
+    TilePosition,
+    entities::{BarricadeKey, Entity, EntityStore},
 };
 
 /// A building that blocks enemy movement on its tile.

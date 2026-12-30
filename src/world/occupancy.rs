@@ -1,6 +1,6 @@
 use crate::world::{
     TilePosition,
-    entities::id::BuildingId,
+    entities::BuildingId,
     grid::{Grid, OutOfBounds},
     terrain::TerrainGrid,
 };
@@ -51,7 +51,7 @@ impl From<OutOfBounds> for OccupancyError {
 mod tests {
     use super::*;
     use crate::world::{
-        entities::id::{BarricadeKey, TowerKey},
+        entities::{BarricadeKey, TowerKey},
         terrain::Tile,
     };
     use slotmap::DenseSlotMap;

@@ -3,7 +3,7 @@ use slotmap::DenseSlotMap;
 use crate::world::{
     TilePosition,
     coordinates::WorldPosition,
-    entities::{entity::Entity, id::EnemyKey, store::EntityStore},
+    entities::{EnemyKey, Entity, EntityStore},
     pathfinding::{FlowCell, FlowField},
     terrain::TerrainGrid,
 };
