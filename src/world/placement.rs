@@ -1,6 +1,7 @@
 use crate::world::{
-    Enemy, FlowField, TilePosition, Tower, TowerKey, TowerType, World,
+    Enemy, TilePosition, Tower, TowerKey, TowerType, World,
     entities::{BarricadeKey, BuildingId, barricade::Barricade},
+    navigation::FlowField,
 };
 
 /// Why a building could not be placed.
@@ -52,7 +53,6 @@ impl World {
         }
 
         let cost = self.building_cost(building);
-
         if !self.gold_stash.can_afford(cost) {
             return Err(PlacementError::InsufficientFunds);
         }
@@ -66,6 +66,7 @@ impl World {
         barricade: TilePosition,
     ) -> Result<FlowField, PlacementError> {
         let flow_field = self
+            .navigation
             .compute_flow_field(Some(barricade))
             .ok_or(PlacementError::PathBlocked)?;
 
@@ -114,7 +115,9 @@ impl World {
             .occupy(position, barricade_key.into())
             .expect("Validated barricade position must be available");
 
-        self.replace_flow_field(new_flow_field);
+        self.rebuild_obstacles();
+        self.navigation.set_flow_field(new_flow_field);
+
         self.gold_stash
             .spend(cost)
             .expect("Validated barricade placement must be affordable");
@@ -131,10 +134,12 @@ impl World {
             key.into(),
             "Occupancy entry must match the removed barricade key"
         );
+        self.rebuild_obstacles();
         let new_flow_field = self
+            .navigation
             .compute_flow_field(None)
             .expect("Removing a barricade must preserve a valid flow field");
-        self.replace_flow_field(new_flow_field);
+        self.navigation.set_flow_field(new_flow_field);
         Some(barricade)
     }
 
