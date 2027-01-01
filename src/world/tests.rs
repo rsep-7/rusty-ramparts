@@ -801,3 +801,24 @@ fn towers_choose_targets_after_enemies_have_moved() {
     world.update(1.0);
     assert_eq!(world.entities().get(tower).unwrap().target(), None);
 }
+
+#[test]
+fn update_removes_enemy_defeated_by_tower() {
+    let tower_position = TilePosition { column: 0, row: 1 };
+    let mut grid = TerrainGrid::new(5, 2, Tile::Grass);
+    grid[tower_position] = Tile::Rock;
+    let mut world = World::with_flag(grid, TilePosition { column: 4, row: 0 }).unwrap();
+    world
+        .place_tower(tower_position, TowerType::Archer)
+        .unwrap();
+    let key = world
+        .spawn_enemy(
+            TilePosition { column: 0, row: 0 },
+            Health::new(TowerType::Archer.damage()),
+            MovementSpeed::new(1.0).unwrap(),
+        )
+        .unwrap();
+
+    world.update(0.01);
+    assert!(world.entities().get(key).is_none());
+}

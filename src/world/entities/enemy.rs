@@ -47,11 +47,10 @@ impl Enemy {
         self.position
     }
 
-    // Used by combat once it is integrated.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(in crate::world) fn take_damage(&mut self, damage: u32) {
         self.health.take_damage(damage);
     }
+
     pub(in crate::world) fn is_alive(&self) -> bool {
         !self.health.is_depleted()
     }
