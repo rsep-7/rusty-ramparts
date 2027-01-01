@@ -777,3 +777,27 @@ fn remove_building_removes_towers_and_barricades() {
     );
     assert_eq!(world.gold_stash().amount(), gold);
 }
+
+#[test]
+fn towers_choose_targets_after_enemies_have_moved() {
+    let tower_position = TilePosition { column: 0, row: 1 };
+    let mut grid = TerrainGrid::new(10, 2, Tile::Grass);
+    grid[tower_position] = Tile::Rock;
+    let mut world = World::with_flag(grid, TilePosition { column: 9, row: 0 }).unwrap();
+    world.gold_stash.add(100);
+    let tower = world.place_tower(tower_position, TowerType::Frost).unwrap();
+    let enemy = world
+        .spawn_enemy(
+            TilePosition { column: 0, row: 0 },
+            Health::new(1),
+            MovementSpeed::new(5.0).unwrap(),
+        )
+        .unwrap();
+
+    world.update(0.0);
+    assert_eq!(world.entities().get(tower).unwrap().target(), Some(enemy));
+
+    // The enemy leaves the range within a single tick.
+    world.update(1.0);
+    assert_eq!(world.entities().get(tower).unwrap().target(), None);
+}

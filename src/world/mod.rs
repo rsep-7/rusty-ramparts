@@ -150,11 +150,19 @@ impl World {
         }
     }
 
-    /// Removes dead enemies and advances movement by the given time in seconds.
+    /// Removes dead enemies, advances movement by the given time in seconds
+    /// and updates the targets of all towers.
     pub fn update(&mut self, tick_duration: f32) {
         self.entities.retain::<Enemy>(|_, enemy| enemy.is_alive());
+
         for (_, enemy) in self.entities.iter_mut::<Enemy>() {
             enemy.follow_path(&self.flow_field, tick_duration, self.map.grid());
+        }
+
+        // Only after the movement, so that no target has already left the range.
+        let (towers_mut, enemies) = self.entities.towers_mut_and_enemies();
+        for tower in towers_mut.values_mut() {
+            tower.update_target(enemies);
         }
     }
 }
