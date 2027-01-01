@@ -1,15 +1,20 @@
 //! Renders the current state using Macroquad without modifying it and resolves what lies beneath the cursor.
 
 mod assets;
+mod hud;
 mod transformation;
 
 pub use assets::Assets;
 
+use crate::action::Action;
 use crate::{
     app::{App, AppState},
     canvas::{CANVAS_HEIGHT, CANVAS_WIDTH, new_camera},
     debug_overlay::{self, FrameStats},
-    render::transformation::WorldTransform,
+    render::{
+        hud::{HUD_HEIGHT, button_action_at, draw_hud},
+        transformation::WorldTransform,
+    },
     session::{GameSession, SessionState},
     world::{
         Barricade, BuildingKind, Enemy, PlacementError, TilePosition, Tower,
@@ -19,9 +24,6 @@ use crate::{
     },
 };
 use macroquad::prelude::*;
-
-/// Height of the HUD bar at the bottom of the screen, in pixels.
-const HUD_HEIGHT: f32 = 144.0;
 
 /// Fill color for the hovered tile highlight.
 const HOVER_FILL: Color = Color::new(1.0, 1.0, 1.0, 0.2);
@@ -53,12 +55,19 @@ const BUILDING_PLACEHOLDER_SCALE: f32 = 0.6;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CursorTarget {
     Tile(TilePosition),
+    Button(Action),
 }
 
 /// Returns what lies beneath the cursor, or `None`, if there is no target.
 pub fn cursor_target(grid: &TerrainGrid, cursor: Vec2) -> Option<CursorTarget> {
     let transform = world_transform(grid);
-    transform.cursor_tile(cursor).map(CursorTarget::Tile)
+    if let Some(action) = button_action_at(cursor) {
+        return Some(CursorTarget::Button(action));
+    }
+    if let Some(tile_position) = transform.cursor_tile(cursor) {
+        return Some(CursorTarget::Tile(tile_position));
+    }
+    None
 }
 
 /// Returns a placeholder color for the tile type, until the actual sprites are rendered.
@@ -68,18 +77,6 @@ fn tile_color(tile: Tile) -> Color {
         Tile::Rock => DARKGRAY,
         Tile::Swamp => DARKBROWN,
         Tile::Water => DARKBLUE,
-    }
-}
-
-/// Returns `ORANGE` if `building_kind` is the `selected_building`, otherwise `WHITE`.
-fn building_button_color(
-    selected_building: Option<BuildingKind>,
-    building_kind: BuildingKind,
-) -> Color {
-    if selected_building == Some(building_kind) {
-        ORANGE
-    } else {
-        WHITE
     }
 }
 
@@ -97,11 +94,6 @@ fn building_color(building_kind: BuildingKind) -> Color {
 /// Returns the canvas area that is reserved for the map.
 fn map_area() -> Rect {
     Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT - HUD_HEIGHT)
-}
-
-/// Returns the canvas area that is reserved for the HUD.
-fn hud_area() -> Rect {
-    Rect::new(0.0, CANVAS_HEIGHT - HUD_HEIGHT, CANVAS_WIDTH, HUD_HEIGHT)
 }
 
 /// Returns the `WorldTransform` that is used to draw the grid and map area.
@@ -173,10 +165,7 @@ fn draw_session(session: &GameSession, cursor: Vec2) {
             draw_enemies(world, &transform);
             draw_buildings(world, &transform);
             draw_hovered_tile(cursor, &transform, world, session.selected_building());
-            let hud = hud_area();
-            draw_rectangle(hud.x, hud.y, hud.w, hud.h, GRAY);
-            draw_building_menu(session.selected_building(), world);
-            draw_gold_stash(world);
+            draw_hud(session.selected_building(), session.world(), Some(cursor));
             draw_text("PLAYING", 20.0, 40.0, 40.0, WHITE);
             draw_text("[Esc] pause game", 20.0, 60.0, 20.0, WHITE);
             draw_text("[2] enter game over state", 20.0, 80.0, 20.0, WHITE);
@@ -194,10 +183,7 @@ fn draw_session(session: &GameSession, cursor: Vec2) {
             draw_grid(grid, &transform);
             draw_enemies(world, &transform);
             draw_buildings(world, &transform);
-            let hud = hud_area();
-            draw_rectangle(hud.x, hud.y, hud.w, hud.h, GRAY);
-            draw_building_menu(session.selected_building(), world);
-            draw_gold_stash(world);
+            draw_hud(session.selected_building(), session.world(), None);
             draw_rectangle(
                 0.0,
                 0.0,
@@ -291,8 +277,8 @@ fn draw_hovered_tile(
             } else {
                 corner.x + size * 1.1
             };
-            draw_text(
-                label,
+            draw_outlined_text(
+                &label,
                 label_x,
                 corner.y + 12.0,
                 HOVER_LABEL_FONT_SIZE,
@@ -300,40 +286,6 @@ fn draw_hovered_tile(
             );
         }
     }
-}
-
-/// Draws the building hotkeys and the current costs in the HUD, highlighting the selected building.
-fn draw_building_menu(selected_building: Option<BuildingKind>, world: &World) {
-    let buildings = [
-        (BuildingKind::Barricade, "[Q] Barricade"),
-        (BuildingKind::Tower(Archer), "[W] Archer"),
-        (BuildingKind::Tower(Flame), "[E] Flame"),
-        (BuildingKind::Tower(Frost), "[R] Frost"),
-        (BuildingKind::Tower(Wizard), "[T] Wizard"),
-    ];
-    let hud_area = hud_area();
-    for (i, (building_kind, text)) in buildings.iter().enumerate() {
-        let cost = world.building_cost(*building_kind);
-        draw_text(
-            format!("{text} | {cost}g"),
-            hud_area.x + 250.0,
-            hud_area.y + i as f32 * 20.0 + 20.0,
-            16.0,
-            building_button_color(selected_building, *building_kind),
-        );
-    }
-}
-
-/// Draws the current amount of gold in the HUD.
-fn draw_gold_stash(world: &World) {
-    let hud_area = hud_area();
-    draw_text(
-        format!("Gold: {}", world.gold_stash().amount()),
-        hud_area.x + 450.0,
-        hud_area.y + 20.0,
-        16.0,
-        WHITE,
-    );
 }
 
 /// Draws a placeholder for every placed tower and barricade.
@@ -369,4 +321,14 @@ fn draw_building_placeholder(tile: TilePosition, color: Color, transform: &World
             color,
         );
     }
+}
+
+/// Draws the text with a black outline for better readability.
+fn draw_outlined_text(text: &str, x: f32, y: f32, font_size: f32, color: Color) {
+    for dx in [-1.0, 0.0, 1.0] {
+        for dy in [-1.0, 0.0, 1.0] {
+            draw_text(text, x + dx, y + dy, font_size, BLACK);
+        }
+    }
+    draw_text(text, x, y, font_size, color);
 }
