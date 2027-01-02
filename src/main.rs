@@ -57,6 +57,9 @@ async fn main() {
     let mut accumulator: f32 = 0.0;
     let input_bindings = InputBindings::default();
     let mut frame_stats = FrameStats::new();
+    let font = load_ttf_font_from_bytes(include_bytes!("../assets/fonts/Jersey25-Regular.ttf"))
+        .expect("font has to be valid");
+    set_default_font(font);
 
     // Handle input, run app logic in fixed ticks and draw.
     // Logic runs at a fixed tick rate, independent of the display refresh rate.
@@ -96,12 +99,14 @@ fn convert_cursor_interaction(actions: Vec<Action>, target: Option<CursorTarget>
     actions
         .into_iter()
         .filter_map(|action| match action {
-            Action::CursorInteract => {
-                target.map(|CursorTarget::Tile(tile_position)| Action::Place(tile_position))
-            }
-            Action::CursorRemove => {
-                target.map(|CursorTarget::Tile(tile_position)| Action::Remove(tile_position))
-            }
+            Action::CursorInteract => target.map(|target| match target {
+                CursorTarget::Button(action) => action,
+                CursorTarget::Tile(tile_position) => Action::Place(tile_position),
+            }),
+            Action::CursorRemove => target.and_then(|target| match target {
+                CursorTarget::Button(_) => None,
+                CursorTarget::Tile(tile_position) => Some(Action::Remove(tile_position)),
+            }),
             _ => Some(action),
         })
         .collect()
@@ -111,7 +116,7 @@ fn convert_cursor_interaction(actions: Vec<Action>, target: Option<CursorTarget>
 mod tests {
     use super::*;
     use crate::canvas::{CANVAS_HEIGHT, CANVAS_WIDTH};
-    use crate::world::TilePosition;
+    use crate::world::{BuildingKind, TilePosition};
 
     /// The camera stretches the canvas to the window, so a different aspect ratio would distort it.
     #[test]
@@ -125,8 +130,9 @@ mod tests {
     }
 
     #[test]
-    fn cursor_actions_resolve_to_the_tile_beneath_the_cursor() {
+    fn cursor_actions_resolve_to_the_target_beneath_the_cursor() {
         let tile_position = TilePosition { column: 1, row: 2 };
+        let action = Action::Select(BuildingKind::Barricade);
         let actions = vec![
             Action::CursorInteract,
             Action::ToggleDebugOverlay,
@@ -140,6 +146,10 @@ mod tests {
                 Action::ToggleDebugOverlay,
                 Action::Remove(tile_position)
             ]
+        );
+        assert_eq!(
+            convert_cursor_interaction(actions.clone(), Some(CursorTarget::Button(action))),
+            vec![action, Action::ToggleDebugOverlay,]
         );
         assert_eq!(
             convert_cursor_interaction(actions, None),
